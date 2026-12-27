@@ -1,43 +1,93 @@
 <script setup lang="ts">
-import type { EditorMode } from '@/types';
+import type { ContentFormat, EditorMode } from '@/types';
 
-defineProps<{
-  modelValue: EditorMode;
-  canEdit?: boolean;
-}>();
+const props = withDefaults(
+  defineProps<{
+    modelValue: EditorMode;
+    activeFormat?: ContentFormat;
+    canEdit?: boolean;
+  }>(),
+  {
+    activeFormat: 'markdown',
+    canEdit: true,
+  },
+);
 
 const emit = defineEmits<{
   (e: 'update:modelValue', mode: EditorMode): void;
+  (e: 'update:format', format: ContentFormat): void;
 }>();
 
-const MODES: ReadonlyArray<{ id: EditorMode; label: string; symbol: string }> = [
-  { id: 'markdown', label: 'Markdown', symbol: '¶' },
-  { id: 'html', label: 'HTML', symbol: '‹›' },
-  { id: 'code', label: 'Code', symbol: '{ }' },
-  { id: 'preview', label: 'Preview', symbol: '◈' },
-];
+function selectEdit(): void {
+  emit('update:modelValue', props.activeFormat);
+}
+
+function selectPreview(): void {
+  emit('update:modelValue', 'preview');
+}
+
+function handleFormatChange(event: Event): void {
+  const nextFormat = (event.target as HTMLSelectElement).value as ContentFormat;
+  emit('update:format', nextFormat);
+  emit('update:modelValue', nextFormat);
+}
 </script>
 
 <template>
-  <div class="editor-mode-tabs" role="tablist" aria-label="Editor mode">
-    <button
-      v-for="tab in MODES"
-      :key="tab.id"
-      type="button"
-      role="tab"
-      class="editor-mode-tabs__btn"
-      :class="{ 'editor-mode-tabs__btn--active': modelValue === tab.id }"
-      :aria-selected="modelValue === tab.id"
-      :disabled="!canEdit && tab.id !== 'preview'"
-      @click="emit('update:modelValue', tab.id)"
-    >
-      <span class="editor-mode-tabs__sym" aria-hidden="true">{{ tab.symbol }}</span>
-      <span>{{ tab.label }}</span>
-    </button>
+  <div class="editor-mode-bar">
+    <div class="editor-mode-tabs" role="tablist" aria-label="Editor mode">
+      <button
+        type="button"
+        role="tab"
+        class="editor-mode-tabs__btn"
+        :class="{ 'editor-mode-tabs__btn--active': modelValue !== 'preview' }"
+        :aria-selected="modelValue !== 'preview'"
+        :disabled="!canEdit"
+        @click="selectEdit"
+      >
+        <span class="editor-mode-tabs__sym" aria-hidden="true">¶</span>
+        <span>Edit</span>
+      </button>
+
+      <button
+        type="button"
+        role="tab"
+        class="editor-mode-tabs__btn"
+        :class="{ 'editor-mode-tabs__btn--active': modelValue === 'preview' }"
+        :aria-selected="modelValue === 'preview'"
+        @click="selectPreview"
+      >
+        <span class="editor-mode-tabs__sym" aria-hidden="true">›</span>
+        <span>Preview</span>
+      </button>
+    </div>
+
+    <label v-if="canEdit" class="editor-mode-bar__format">
+      <span class="editor-mode-bar__label">Format</span>
+      <select
+        class="field-select editor-mode-bar__select"
+        :value="activeFormat"
+        aria-label="Document format"
+        @change="handleFormatChange"
+      >
+        <option value="markdown">Markdown (Primary)</option>
+        <option value="html">HTML</option>
+        <option value="code">Code</option>
+      </select>
+    </label>
   </div>
 </template>
 
 <style scoped>
+.editor-mode-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+}
+
 .editor-mode-tabs {
   display: inline-flex;
   align-items: center;
@@ -56,7 +106,7 @@ const MODES: ReadonlyArray<{ id: EditorMode; label: string; symbol: string }> = 
   background: transparent;
   color: var(--muted-text);
   border-radius: var(--radius-sm);
-  padding: 4px 10px;
+  padding: 4px 12px;
   font-size: 12px;
   font-weight: 600;
   cursor: pointer;
@@ -80,5 +130,25 @@ const MODES: ReadonlyArray<{ id: EditorMode; label: string; symbol: string }> = 
 .editor-mode-tabs__sym {
   font-family: var(--font-mono);
   font-size: 11px;
+}
+
+.editor-mode-bar__format {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.editor-mode-bar__label {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--muted-text);
+}
+
+.editor-mode-bar__select {
+  width: auto;
+  padding: 4px 10px;
+  font-size: 12px;
 }
 </style>

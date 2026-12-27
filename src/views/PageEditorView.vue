@@ -148,14 +148,93 @@ const activeContent = computed<string>(() => {
 
 const stats = computed(() => computeDocumentStats(activeContent.value));
 
+interface TempDraft {
+  title: string;
+  markdown: string;
+  html: string;
+  code: string;
+  format: ContentFormat;
+  codeLang: CodeLanguage;
+  savedAt: string;
+}
+
+const DRAFT_STORAGE_PREFIX = 'docforge_temp_draft_';
+
+const savedSnapshot = ref<TempDraft>({
+  title: SAMPLE_TITLE,
+  markdown: SAMPLE_MARKDOWN,
+  html: SAMPLE_HTML,
+  code: SAMPLE_CODE,
+  format: 'markdown',
+  codeLang: 'typescript',
+  savedAt: new Date().toISOString(),
+});
+
+function saveTempDraft(id: string): void {
+  try {
+    const draft: TempDraft = {
+      title: editorState.title.value,
+      markdown: sources.markdown,
+      html: sources.html,
+      code: sources.code,
+      format: editorState.format.value,
+      codeLang: editorState.codeLang.value,
+      savedAt: new Date().toISOString(),
+    };
+    localStorage.setItem(`${DRAFT_STORAGE_PREFIX}${id}`, JSON.stringify(draft));
+  } catch {
+    // Ignore storage quota or private browsing errors
+  }
+}
+
+function loadTempDraft(id: string): TempDraft | null {
+  try {
+    const raw = localStorage.getItem(`${DRAFT_STORAGE_PREFIX}${id}`);
+    return raw ? (JSON.parse(raw) as TempDraft) : null;
+  } catch {
+    return null;
+  }
+}
+
+function clearTempDraft(id: string): void {
+  try {
+    localStorage.removeItem(`${DRAFT_STORAGE_PREFIX}${id}`);
+  } catch {
+    // Ignore storage errors
+  }
+}
+
 function syncEditorForPage(id: string): void {
   const nodeTitle =
     workspace.pageTree.flatMap((n) => [n, ...(n.children || [])]).find((n) => n.id === id)?.title ||
     SAMPLE_TITLE;
-  editorState.title.value = nodeTitle;
+
+  savedSnapshot.value = {
+    title: nodeTitle,
+    markdown: sources.markdown,
+    html: sources.html,
+    code: sources.code,
+    format: editorState.format.value,
+    codeLang: editorState.codeLang.value,
+    savedAt: new Date().toISOString(),
+  };
+
+  const draft = loadTempDraft(id);
+  if (draft) {
+    editorState.title.value = draft.title;
+    sources.markdown = draft.markdown;
+    sources.html = draft.html;
+    sources.code = draft.code;
+    editorState.setFormat(draft.format);
+    editorState.setCodeLang(draft.codeLang);
+    toast.push('Restored unsaved local draft', 'info');
+  } else {
+    editorState.title.value = nodeTitle;
+  }
+
   editorStore.loadPage({
     id,
-    title: nodeTitle,
+    title: editorState.title.value,
     content: activeContent.value,
     format: editorState.format.value,
     codeLang: editorState.codeLang.value,
@@ -181,16 +260,19 @@ function handleModeChange(nextMode: EditorMode): void {
     const nextFormat: ContentFormat = nextMode;
     editorState.setFormat(nextFormat);
     editorState.updateContent(sources[nextFormat]);
+    saveTempDraft(pageId.value);
   }
 }
 
 function handleSourceUpdate(nextFormat: ContentFormat, nextValue: string): void {
   sources[nextFormat] = nextValue;
   editorState.updateContent(nextValue);
+  saveTempDraft(pageId.value);
 }
 
 function handleCodeLangUpdate(nextLang: CodeLanguage): void {
   editorState.setCodeLang(nextLang);
+  saveTempDraft(pageId.value);
 }
 
 function handleInsertSnippet(snippet: MarkdownSnippet): void {
@@ -221,13 +303,30 @@ function handleExportHtml(): void {
 }
 
 function startEdit(): void {
+  savedSnapshot.value = {
+    title: editorState.title.value,
+    markdown: sources.markdown,
+    html: sources.html,
+    code: sources.code,
+    format: editorState.format.value,
+    codeLang: editorState.codeLang.value,
+    savedAt: new Date().toISOString(),
+  };
   isEditing.value = true;
   mode.value = editorState.format.value;
 }
 
 function cancelEdit(): void {
+  editorState.title.value = savedSnapshot.value.title;
+  sources.markdown = savedSnapshot.value.markdown;
+  sources.html = savedSnapshot.value.html;
+  sources.code = savedSnapshot.value.code;
+  editorState.setFormat(savedSnapshot.value.format);
+  editorState.setCodeLang(savedSnapshot.value.codeLang);
+  clearTempDraft(pageId.value);
   isEditing.value = false;
   mode.value = 'preview';
+  toast.push('Discarded unsaved changes', 'info');
 }
 
 async function handleUpdate(): Promise<void> {
@@ -239,6 +338,16 @@ async function handleUpdate(): Promise<void> {
     actorName,
   });
   await editorStore.publishPage(actorName);
+  savedSnapshot.value = {
+    title: editorState.title.value,
+    markdown: sources.markdown,
+    html: sources.html,
+    code: sources.code,
+    format: editorState.format.value,
+    codeLang: editorState.codeLang.value,
+    savedAt: new Date().toISOString(),
+  };
+  clearTempDraft(pageId.value);
   emit('change', {
     content: activeContent.value,
     format: editorState.format.value,
@@ -364,7 +473,12 @@ useKeyboardShortcuts({
         :updated-at="editorStore.updatedAt"
         :comment-count="comments.length"
         :attachment-count="attachments.length"
-        @update:title="(val) => (editorState.title.value = val)"
+        @update:title="
+          (val) => {
+            editorState.title.value = val;
+            saveTempDraft(pageId);
+          }
+        "
         @open-permissions="permDrawerOpen = true"
         @toggle-comments="showComments = !showComments"
         @toggle-attachments="showAttachments = !showAttachments"
@@ -377,8 +491,10 @@ useKeyboardShortcuts({
       <div v-if="isEditing" class="editor-shell__bar">
         <EditorModeTabs
           :model-value="mode"
+          :active-format="editorState.format.value"
           :can-edit="canEdit"
           @update:model-value="handleModeChange"
+          @update:format="(fmt) => handleModeChange(fmt)"
         />
       </div>
 
@@ -438,6 +554,15 @@ useKeyboardShortcuts({
           @upload="handleUploadAttachments"
           @remove="handleRemoveAttachment"
         />
+      </div>
+
+      <div v-if="isEditing && canEdit" class="editor-shell__footer-actions">
+        <button type="button" class="btn btn--sm" @click="cancelEdit">
+          Cancel
+        </button>
+        <button type="button" class="btn btn--primary btn--sm" @click="handleUpdate">
+          Update Document
+        </button>
       </div>
 
       <EditorStatusBar
@@ -506,5 +631,15 @@ useKeyboardShortcuts({
   flex: 1;
   min-width: 0;
   min-height: 0;
+}
+
+.editor-shell__footer-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 10px 16px;
+  background: var(--panel-color);
+  border-top: 1px solid var(--border-color);
 }
 </style>

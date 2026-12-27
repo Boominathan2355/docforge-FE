@@ -111,22 +111,14 @@ function handleTitleInput(event: Event): void {
       >
         Edit
       </button>
-      <template v-else-if="canEdit && isEditing">
-        <button
-          type="button"
-          class="btn btn--sm"
-          @click="emit('cancel-edit')"
-        >
-          Preview
-        </button>
-        <button
-          type="button"
-          class="btn btn--primary btn--sm"
-          @click="emit('update')"
-        >
-          Update
-        </button>
-      </template>
+      <button
+        v-else-if="canEdit && isEditing"
+        type="button"
+        class="btn btn--sm"
+        @click="emit('cancel-edit')"
+      >
+        Cancel
+      </button>
     </div>
   </div>
 </template>
