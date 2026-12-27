@@ -6,9 +6,11 @@ const props = withDefaults(
   defineProps<{
     modelValue: string;
     readonly?: boolean;
+    split?: boolean;
   }>(),
   {
     readonly: false,
+    split: false,
   },
 );
 
@@ -30,7 +32,7 @@ function handleInput(event: Event): void {
 </script>
 
 <template>
-  <div class="html-pane">
+  <div class="html-pane" :class="{ 'html-pane--single': !split }">
     <div class="html-pane__editor">
       <div class="html-pane__label">HTML Source</div>
       <textarea
@@ -43,7 +45,7 @@ function handleInput(event: Event): void {
       />
     </div>
 
-    <div class="html-pane__preview">
+    <div v-if="split" class="html-pane__preview">
       <div class="html-pane__label html-pane__label--light">Sanitized Sandbox Preview</div>
       <iframe
         class="html-pane__frame"
@@ -62,6 +64,10 @@ function handleInput(event: Event): void {
   flex: 1;
   min-height: 420px;
   border-top: 1px solid var(--border-color);
+}
+
+.html-pane--single {
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .html-pane__editor {

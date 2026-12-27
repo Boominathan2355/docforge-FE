@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router';
 import AppLayout from '@/layouts/AppLayout.vue';
 import PageTree from '@/components/shell/PageTree.vue';
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue';
+import EmptyState from '@/components/common/EmptyState.vue';
 import ToastHost from '@/components/common/ToastHost.vue';
 import DocumentMetaRow from '@/components/editor/DocumentMetaRow.vue';
 import EditorModeTabs from '@/components/editor/EditorModeTabs.vue';
@@ -61,7 +62,8 @@ const projectId = computed<string>(() => String(route.params.projectId || worksp
 const productId = computed<string>(() => String(route.params.productId || workspace.currentProductId));
 const pageId = computed<string>(() => String(route.params.pageId || 'pg-rbac'));
 
-const mode = ref<EditorMode>('markdown');
+const isEditing = ref<boolean>(false);
+const mode = ref<EditorMode>('preview');
 const sources = reactive<Required<EditorSources>>({
   markdown: SAMPLE_MARKDOWN,
   html: SAMPLE_HTML,
@@ -123,11 +125,19 @@ const effective = computed(() =>
   ]),
 );
 
+const canView = computed<boolean>(
+  () => auth.role === 'SUPER_ADMIN' || effective.value.allowed,
+);
+
 const canEdit = computed<boolean>(
   () =>
     auth.role === 'SUPER_ADMIN' ||
     effective.value.role === 'EDITOR' ||
     effective.value.role === 'ADMIN',
+);
+
+const canManage = computed<boolean>(
+  () => auth.role === 'SUPER_ADMIN' || effective.value.role === 'ADMIN',
 );
 
 const activeContent = computed<string>(() => {
@@ -149,6 +159,8 @@ function syncEditorForPage(id: string): void {
     content: activeContent.value,
     format: editorState.format.value,
     codeLang: editorState.codeLang.value,
+    createdBy: editorStore.createdBy || auth.user?.name || 'Alex Rivera',
+    updatedBy: auth.user?.name || editorStore.updatedBy || 'Alex Rivera',
   });
 }
 
@@ -208,9 +220,33 @@ function handleExportHtml(): void {
   toast.push('Exported HTML file', 'info');
 }
 
-async function handlePublish(): Promise<void> {
-  await editorStore.publishPage();
-  toast.push('Page published', 'success');
+function startEdit(): void {
+  isEditing.value = true;
+  mode.value = editorState.format.value;
+}
+
+function cancelEdit(): void {
+  isEditing.value = false;
+  mode.value = 'preview';
+}
+
+async function handleUpdate(): Promise<void> {
+  const actorName = auth.user?.name || 'Alex Rivera';
+  await editorStore.persistDraft({
+    content: activeContent.value,
+    format: editorState.format.value,
+    codeLang: editorState.codeLang.value,
+    actorName,
+  });
+  await editorStore.publishPage(actorName);
+  emit('change', {
+    content: activeContent.value,
+    format: editorState.format.value,
+    codeLang: editorState.codeLang.value,
+  });
+  isEditing.value = false;
+  mode.value = 'preview';
+  toast.push('Page updated', 'success');
 }
 
 function handleSelectPage(targetId: string): void {
@@ -219,6 +255,10 @@ function handleSelectPage(targetId: string): void {
 
 function handleCreatePage(): void {
   const created = workspace.createPage({ title: 'Untitled Page', spaceId: 'spc-arch' });
+  sources.markdown = `# ${created.title}\n\n`;
+  editorState.updateContent(sources.markdown);
+  isEditing.value = true;
+  mode.value = 'markdown';
   toast.push(`Created "${created.title}"`, 'success');
   handleSelectPage(created.id);
 }
@@ -268,7 +308,7 @@ function handleRemoveAttachment(attachmentId: string): void {
 
 useKeyboardShortcuts({
   'mod+s': () => {
-    void handlePublish();
+    void handleUpdate();
   },
   'mod+b': () => {
     if (mode.value === 'markdown') {
@@ -304,22 +344,37 @@ useKeyboardShortcuts({
       />
     </template>
 
-    <div class="editor-shell">
+    <EmptyState
+      v-if="!canView"
+      symbol="⚠"
+      title="Access Denied"
+      description="You do not have permission to view this page."
+    />
+
+    <div v-else class="editor-shell">
       <DocumentMetaRow
         :title="editorState.title.value"
         :format="editorState.format.value"
         :effective-role="effective.role"
         :can-edit="canEdit"
+        :can-manage="canManage"
+        :is-editing="isEditing"
+        :created-by="editorStore.createdBy"
+        :updated-by="editorStore.updatedBy"
+        :updated-at="editorStore.updatedAt"
         :comment-count="comments.length"
         :attachment-count="attachments.length"
         @update:title="(val) => (editorState.title.value = val)"
         @open-permissions="permDrawerOpen = true"
         @toggle-comments="showComments = !showComments"
         @toggle-attachments="showAttachments = !showAttachments"
-        @publish="handlePublish"
+        @start-edit="startEdit"
+        @cancel-edit="cancelEdit"
+        @update="handleUpdate"
+        @add-page="handleCreatePage"
       />
 
-      <div class="editor-shell__bar">
+      <div v-if="isEditing" class="editor-shell__bar">
         <EditorModeTabs
           :model-value="mode"
           :can-edit="canEdit"
@@ -328,7 +383,7 @@ useKeyboardShortcuts({
       </div>
 
       <MarkdownToolbar
-        v-if="mode === 'markdown'"
+        v-if="isEditing && mode === 'markdown'"
         :disabled="!canEdit"
         @insert="handleInsertSnippet"
         @copy="handleCopy"
@@ -394,6 +449,7 @@ useKeyboardShortcuts({
     </div>
 
     <PermissionDrawer
+      v-if="canManage"
       :open="permDrawerOpen"
       :resource-id="pageId"
       resource-type="page"

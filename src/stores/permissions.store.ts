@@ -23,14 +23,15 @@ export const usePermissionsStore = defineStore('permissions', () => {
     initialGrants: PermissionGrant[] = [],
   ): PermissionGrant[] {
     if (!grantsByResource[resourceId]) {
+      const auth = useAuthStore();
       grantsByResource[resourceId] = initialGrants.length
         ? [...initialGrants]
         : [
             {
               id: 'gr-1',
               subjectType: 'user',
-              subjectId: 'usr-1',
-              resourceType: 'space',
+              subjectId: auth.user?.id || 'usr-1',
+              resourceType: 'page',
               resourceId,
               role: 'EDITOR',
               effect: 'allow',

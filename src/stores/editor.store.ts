@@ -22,6 +22,10 @@ export const useEditorStore = defineStore('editor', () => {
   const saveState = ref<SaveState>('saved');
   const dirty = ref<boolean>(false);
   const lastSavedAt = ref<string>(new Date().toISOString());
+  const createdBy = ref<string>('Alex Rivera');
+  const updatedBy = ref<string>('Alex Rivera');
+  const createdAt = ref<string>(new Date().toISOString());
+  const updatedAt = ref<string>(new Date().toISOString());
 
   const stats = computed<DocumentStats>(() => computeDocumentStats(content.value));
   const wordCount = computed<number>(() => stats.value.words);
@@ -34,6 +38,10 @@ export const useEditorStore = defineStore('editor', () => {
     content.value = page.content ?? DEFAULT_CONTENT;
     format.value = page.format || 'markdown';
     codeLang.value = page.codeLang || 'typescript';
+    createdBy.value = page.createdBy || 'Alex Rivera';
+    updatedBy.value = page.updatedBy || page.createdBy || 'Alex Rivera';
+    createdAt.value = page.createdAt || createdAt.value;
+    updatedAt.value = page.updatedAt || updatedAt.value;
     dirty.value = false;
     saveState.value = 'saved';
   }
@@ -58,18 +66,23 @@ export const useEditorStore = defineStore('editor', () => {
     saveState.value = 'saving';
   }
 
-  async function persistDraft(payload?: Partial<EditorChangePayload>): Promise<boolean> {
+  async function persistDraft(
+    payload?: Partial<EditorChangePayload> & { actorName?: string },
+  ): Promise<boolean> {
     if (payload?.content !== undefined) content.value = payload.content;
     if (payload?.format !== undefined) format.value = payload.format;
     if (payload?.codeLang !== undefined) codeLang.value = payload.codeLang;
+    if (payload?.actorName) updatedBy.value = payload.actorName;
+    const now = new Date().toISOString();
     dirty.value = false;
     saveState.value = 'saved';
-    lastSavedAt.value = new Date().toISOString();
+    lastSavedAt.value = now;
+    updatedAt.value = now;
     return true;
   }
 
-  async function publishPage(): Promise<{ pageId: string; publishedAt: string }> {
-    await persistDraft();
+  async function publishPage(actorName?: string): Promise<{ pageId: string; publishedAt: string }> {
+    await persistDraft(actorName ? { actorName } : undefined);
     return { pageId: pageId.value, publishedAt: lastSavedAt.value };
   }
 
@@ -82,6 +95,10 @@ export const useEditorStore = defineStore('editor', () => {
     saveState,
     dirty,
     lastSavedAt,
+    createdBy,
+    updatedBy,
+    createdAt,
+    updatedAt,
     stats,
     wordCount,
     charCount,
