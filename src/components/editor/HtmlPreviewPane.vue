@@ -22,7 +22,7 @@ const sanitizedBody = computed<string>(() => sanitizeHtmlFragment(props.modelVal
 
 const srcDoc = computed<string>(
   () =>
-    `<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8" /><style>body{font-family:system-ui,sans-serif;line-height:1.6;padding:20px;margin:0;color:#0f172a;background:#ffffff;}pre{background:#0f172a;color:#e2e8f0;padding:12px;border-radius:8px;overflow:auto;}blockquote{border-left:3px solid #0ea5e9;padding:4px 12px;margin:1em 0;color:#475569;}</style></head><body>${sanitizedBody.value}</body></html>`,
+    `<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8" /><style>:root{color-scheme:light dark;}body{font-family:system-ui,sans-serif;line-height:1.6;padding:20px;margin:0;color:#0f172a;background:#ffffff;}pre{background:#0f172a;color:#e2e8f0;padding:12px;border-radius:8px;overflow:auto;}blockquote{border-left:3px solid #0ea5e9;padding:4px 12px;margin:1em 0;color:#475569;}@media (prefers-color-scheme:dark){body{color:#e2e8f0;background:#0f172a;}blockquote{color:#94a3b8;}}</style></head><body>${sanitizedBody.value}</body></html>`,
 );
 
 function handleInput(event: Event): void {

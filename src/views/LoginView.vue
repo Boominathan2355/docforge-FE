@@ -8,8 +8,6 @@ const auth = useAuthStore();
 const router = useRouter();
 const route = useRoute();
 
-const mode = ref<'login' | 'bootstrap'>('login');
-const name = ref<string>('');
 const username = ref<string>('');
 const password = ref<string>('');
 const showPassword = ref<boolean>(false);
@@ -25,15 +23,7 @@ async function handleSubmit(): Promise<void> {
 
   submitting.value = true;
   try {
-    if (mode.value === 'bootstrap') {
-      await auth.bootstrapSuperAdmin({
-        name: name.value.trim() || username.value.trim(),
-        username: username.value.trim(),
-        password: password.value,
-      });
-    } else {
-      await auth.login({ username: username.value.trim(), password: password.value });
-    }
+    await auth.login({ username: username.value.trim(), password: password.value });
     const redirect = typeof route.query.redirect === 'string' ? route.query.redirect : '/dashboard';
     await router.push(redirect);
   } catch (err) {
@@ -45,48 +35,11 @@ async function handleSubmit(): Promise<void> {
 </script>
 
 <template>
-  <AuthLayout :badge="mode === 'bootstrap' ? 'Super Admin Setup' : 'Sign In'">
-    <div class="login-tabs" role="tablist" aria-label="Authentication mode">
-      <button
-        type="button"
-        role="tab"
-        class="login-tabs__btn"
-        :class="{ 'login-tabs__btn--active': mode === 'login' }"
-        :aria-selected="mode === 'login'"
-        @click="mode = 'login'; errorMessage = ''"
-      >
-        Sign In
-      </button>
-      <button
-        type="button"
-        role="tab"
-        class="login-tabs__btn"
-        :class="{ 'login-tabs__btn--active': mode === 'bootstrap' }"
-        :aria-selected="mode === 'bootstrap'"
-        @click="mode = 'bootstrap'; errorMessage = ''"
-      >
-        Create Super Admin
-      </button>
-    </div>
-
+  <AuthLayout badge="Sign In">
     <form class="login-form" @submit.prevent="handleSubmit">
       <p class="login-form__hint">
-        {{
-          mode === 'bootstrap'
-            ? 'Initialize the first SUPER_ADMIN account in the backend database.'
-            : 'Sign in with your username and password.'
-        }}
+        Sign in with your username and password.
       </p>
-
-      <label v-if="mode === 'bootstrap'" class="login-form__field">
-        <span>Full Name (optional)</span>
-        <input
-          v-model="name"
-          type="text"
-          class="field-input"
-          autocomplete="name"
-        />
-      </label>
 
       <label class="login-form__field">
         <span>Username</span>
@@ -128,46 +81,13 @@ async function handleSubmit(): Promise<void> {
       </p>
 
       <button type="submit" class="btn btn--primary" :disabled="submitting">
-        {{
-          submitting
-            ? 'Submitting...'
-            : mode === 'bootstrap'
-              ? 'Create Super Admin'
-              : 'Sign in to DocForge'
-        }}
+        {{ submitting ? 'Signing in...' : 'Sign in to DocForge' }}
       </button>
     </form>
   </AuthLayout>
 </template>
 
 <style scoped>
-.login-tabs {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 4px;
-  padding: 3px;
-  background: var(--surface-subtle);
-  border: 1px solid var(--border-color);
-  border-radius: var(--radius-sm);
-}
-
-.login-tabs__btn {
-  border: 1px solid transparent;
-  background: transparent;
-  color: var(--muted-text);
-  border-radius: var(--radius-sm);
-  padding: 6px 10px;
-  font-size: 12px;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.login-tabs__btn--active {
-  background: var(--panel-color);
-  border-color: var(--border-color);
-  color: var(--accent-color-strong);
-}
-
 .login-form {
   display: flex;
   flex-direction: column;
