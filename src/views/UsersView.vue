@@ -17,11 +17,13 @@ const toast = useToast();
 const users = ref<UserRow[]>([]);
 const pendingAction = ref<{ type: 'deactivate' | 'delete'; user: UserRow } | null>(null);
 
+const editingUserId = ref<string | null>(null);
 const newUsername = ref<string>('');
 const newName = ref<string>('');
 const newPassword = ref<string>('');
+const showFormPassword = ref<boolean>(false);
 const newRole = ref<GlobalRole>('MEMBER');
-const showCreateForm = ref<boolean>(false);
+const showForm = ref<boolean>(false);
 
 const columns: TableColumn<UserRow>[] = [
   { key: 'username', label: 'Username', sortable: true },
@@ -30,6 +32,13 @@ const columns: TableColumn<UserRow>[] = [
   { key: 'isActive', label: 'Status' },
   { key: 'actions', label: 'Actions' },
 ];
+
+function normalizeGlobalRole(rawRole: unknown): GlobalRole {
+  const upper = String(rawRole || 'MEMBER').toUpperCase();
+  if (upper === 'SUPER_ADMIN') return 'SUPER_ADMIN';
+  if (upper === 'ADMIN') return 'ADMIN';
+  return 'MEMBER';
+}
 
 async function loadUsers(): Promise<void> {
   try {
@@ -42,42 +51,79 @@ async function loadUsers(): Promise<void> {
     }
     const data = (await response.json()) as { users?: Array<UserRow & { _id?: string }> };
     if (Array.isArray(data.users)) {
-      users.value = data.users.map((u) => ({ ...u, id: u.id || String(u._id || '') }));
+      users.value = data.users.map((u) => ({
+        ...u,
+        id: u.id || String(u._id || ''),
+        role: normalizeGlobalRole(u.role),
+      }));
     }
   } catch {
     toast.push('Unable to reach backend', 'error');
   }
 }
 
-async function createUser(): Promise<void> {
+function openCreateForm(): void {
+  editingUserId.value = null;
+  newUsername.value = '';
+  newName.value = '';
+  newPassword.value = '';
+  newRole.value = 'MEMBER';
+  showFormPassword.value = false;
+  showForm.value = !showForm.value;
+}
+
+function openEditForm(user: UserRow): void {
+  editingUserId.value = user.id;
+  newUsername.value = user.username || '';
+  newName.value = user.name || '';
+  newPassword.value = '';
+  newRole.value = normalizeGlobalRole(user.role);
+  showFormPassword.value = false;
+  showForm.value = true;
+}
+
+function closeForm(): void {
+  showForm.value = false;
+  editingUserId.value = null;
+  newUsername.value = '';
+  newName.value = '';
+  newPassword.value = '';
+  newRole.value = 'MEMBER';
+}
+
+async function submitUserForm(): Promise<void> {
   try {
-    const response = await fetch('/api/admin/users', {
-      method: 'POST',
+    const isEdit = Boolean(editingUserId.value);
+    const url = isEdit ? `/api/admin/users/${editingUserId.value}` : '/api/admin/users';
+    const method = isEdit ? 'PATCH' : 'POST';
+
+    const payload: Record<string, unknown> = {
+      username: newUsername.value.trim(),
+      name: newName.value.trim() || newUsername.value.trim(),
+      role: newRole.value,
+    };
+    if (!isEdit || newPassword.value.trim().length > 0) {
+      payload.password = newPassword.value;
+    }
+
+    const response = await fetch(url, {
+      method,
       headers: {
         'Content-Type': 'application/json',
         ...(auth.token ? { Authorization: `Bearer ${auth.token}` } : {}),
       },
-      body: JSON.stringify({
-        username: newUsername.value.trim(),
-        name: newName.value.trim() || newUsername.value.trim(),
-        password: newPassword.value,
-        role: newRole.value,
-      }),
+      body: JSON.stringify(payload),
     });
 
     const data = (await response.json().catch(() => ({}))) as { user?: UserRow; message?: string };
     if (!response.ok || !data.user) {
-      toast.push(data.message || 'Failed to create user', 'error');
+      toast.push(data.message || `Failed to ${isEdit ? 'update' : 'create'} user`, 'error');
       return;
     }
 
-    users.value = [data.user, ...users.value];
-    newUsername.value = '';
-    newName.value = '';
-    newPassword.value = '';
-    newRole.value = 'MEMBER';
-    showCreateForm.value = false;
-    toast.push('User created', 'success');
+    closeForm();
+    await loadUsers();
+    toast.push(isEdit ? 'User updated' : 'User created', 'success');
   } catch {
     toast.push('Unable to reach backend', 'error');
   }
@@ -94,7 +140,7 @@ async function updateRole(userId: string, nextRole: GlobalRole): Promise<void> {
       body: JSON.stringify({ role: nextRole }),
     });
     if (response.ok) {
-      users.value = users.value.map((u) => (u.id === userId ? { ...u, role: nextRole } : u));
+      await loadUsers();
       toast.push(`Updated role to ${nextRole}`, 'success');
     } else {
       const data = (await response.json().catch(() => ({}))) as { message?: string };
@@ -121,9 +167,7 @@ async function confirmUserAction(): Promise<void> {
         toast.push(data.message || 'Failed to deactivate user', 'error');
         return;
       }
-      users.value = users.value.map((u) =>
-        u.id === current.user.id ? { ...u, isActive: false } : u,
-      );
+      await loadUsers();
       toast.push(`Deactivated ${current.user.name}`, 'info');
     } else {
       const response = await fetch(`/api/admin/users/${current.user.id}`, {
@@ -135,7 +179,7 @@ async function confirmUserAction(): Promise<void> {
         toast.push(data.message || 'Failed to delete user', 'error');
         return;
       }
-      users.value = users.value.filter((u) => u.id !== current.user.id);
+      await loadUsers();
       toast.push(`Deleted ${current.user.name}`, 'info');
     }
   } catch {
@@ -159,21 +203,55 @@ onMounted(() => {
     <div class="users-view">
       <header class="users-view__head">
         <h1 class="users-view__title">Users &amp; Global Roles</h1>
-        <button type="button" class="btn btn--primary btn--sm" @click="showCreateForm = !showCreateForm">
-          {{ showCreateForm ? 'Close' : '+ Add User' }}
+        <button type="button" class="btn btn--primary btn--sm" @click="openCreateForm">
+          {{ showForm && !editingUserId ? 'Close' : '+ Add User' }}
         </button>
       </header>
 
-      <form v-if="showCreateForm" class="users-view__form card" @submit.prevent="createUser">
-        <input v-model="newUsername" type="text" class="field-input" placeholder="Username" minlength="2" required />
-        <input v-model="newName" type="text" class="field-input" placeholder="Full Name (optional)" />
-        <input v-model="newPassword" type="password" class="field-input" placeholder="Password (min 8 chars)" minlength="8" required />
-        <select v-model="newRole" class="field-select" aria-label="New user role">
+      <form v-if="showForm" class="users-view__form card" @submit.prevent="submitUserForm">
+        <input
+          v-model="newUsername"
+          type="text"
+          class="field-input"
+          placeholder="Username"
+          minlength="2"
+          required
+        />
+        <input
+          v-model="newName"
+          type="text"
+          class="field-input"
+          placeholder="Full Name (optional)"
+        />
+        <div class="users-view__pw-wrap">
+          <input
+            v-model="newPassword"
+            :type="showFormPassword ? 'text' : 'password'"
+            class="field-input"
+            :placeholder="editingUserId ? 'New password (optional)' : 'Password (min 8 chars)'"
+            :minlength="editingUserId ? undefined : 8"
+            :required="!editingUserId"
+          />
+          <button
+            type="button"
+            class="btn btn--sm"
+            :aria-pressed="showFormPassword"
+            @click="showFormPassword = !showFormPassword"
+          >
+            {{ showFormPassword ? 'Hide' : 'Show' }}
+          </button>
+        </div>
+        <select v-model="newRole" class="field-select" aria-label="User role">
           <option value="MEMBER">MEMBER</option>
           <option value="ADMIN">ADMIN</option>
           <option value="SUPER_ADMIN">SUPER_ADMIN</option>
         </select>
-        <button type="submit" class="btn btn--primary btn--sm">Create</button>
+        <div class="users-view__form-actions">
+          <button type="button" class="btn btn--sm" @click="closeForm">Cancel</button>
+          <button type="submit" class="btn btn--primary btn--sm">
+            {{ editingUserId ? 'Update User' : 'Create User' }}
+          </button>
+        </div>
       </form>
 
       <DataTable :columns="columns" :rows="users" empty-title="No users found">
@@ -201,6 +279,13 @@ onMounted(() => {
 
         <template #cell-actions="{ row }">
           <div class="users-view__actions">
+            <button
+              type="button"
+              class="btn btn--sm"
+              @click="openEditForm(row)"
+            >
+              Edit
+            </button>
             <button
               type="button"
               class="btn btn--sm"
@@ -245,7 +330,7 @@ onMounted(() => {
   display: flex;
   flex-direction: column;
   gap: 16px;
-  max-width: 1080px;
+  max-width: 1120px;
 }
 
 .users-view__head {
@@ -263,9 +348,22 @@ onMounted(() => {
 
 .users-view__form {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
   gap: 10px;
   padding: 14px;
+  align-items: center;
+}
+
+.users-view__pw-wrap {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.users-view__form-actions {
+  display: inline-flex;
+  gap: 8px;
+  justify-content: flex-end;
 }
 
 .users-view__role-cell {
