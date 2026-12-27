@@ -1,8 +1,11 @@
 <script setup lang="ts">
-import { computed, watchEffect } from 'vue';
+import { computed, ref, watchEffect } from 'vue';
 import type { HierarchyNode, PermissionGrant, ResourceType } from '@/types';
+import { useToast } from '@/composables/useToast';
+import { useAuthStore } from '@/stores/auth.store';
 import { usePermissionsStore, type NewPermissionGrant } from '@/stores/permissions.store';
-import PermissionGrantForm from './PermissionGrantForm.vue';
+import { apiFetch } from '@/utils/api-client';
+import PermissionGrantForm, { type GrantUserOption } from './PermissionGrantForm.vue';
 import PermissionGrantList from './PermissionGrantList.vue';
 import RoleBadge from '@/components/shell/RoleBadge.vue';
 
@@ -23,12 +26,56 @@ const emit = defineEmits<{
   (e: 'close'): void;
 }>();
 
+const auth = useAuthStore();
 const permissions = usePermissionsStore();
+const toast = useToast();
+
+const userOptions = ref<GrantUserOption[]>([]);
+const canManageGrants = computed<boolean>(
+  () => auth.role === 'SUPER_ADMIN' || auth.role === 'ADMIN',
+);
+
+const subjectLabels = computed<Record<string, string>>(() => {
+  const map: Record<string, string> = {};
+  for (const u of userOptions.value) {
+    map[u.id] = u.username ? `${u.name} (${u.username})` : u.name;
+  }
+  return map;
+});
+
+async function refreshDrawerData(): Promise<void> {
+  if (!props.resourceId) return;
+  try {
+    if (canManageGrants.value) {
+      await permissions.loadGrants(props.resourceId, props.resourceType);
+    }
+    permissions.resolveEffective(props.resourceId, props.chain);
+  } catch (err) {
+    toast.push(err instanceof Error ? err.message : 'Failed to load permissions', 'error');
+  }
+
+  if (auth.role === 'SUPER_ADMIN' && userOptions.value.length === 0) {
+    try {
+      const data = await apiFetch<{ users?: Array<GrantUserOption & { _id?: string }> }>(
+        '/api/admin/users',
+        { silentAuthRedirect: true },
+      );
+      if (Array.isArray(data.users)) {
+        userOptions.value = data.users.map((u) => ({
+          id: u.id || String(u._id || ''),
+          username: u.username,
+          name: u.name,
+        }));
+      }
+    } catch {
+      // Fallback to manual subject ID input
+    }
+  }
+}
 
 watchEffect(() => {
   if (props.open && props.resourceId) {
-    permissions.loadGrants(props.resourceId);
-    permissions.resolveEffective(props.resourceId, props.chain);
+    void refreshDrawerData();
   }
 });
 
@@ -38,14 +85,40 @@ const grants = computed<PermissionGrant[]>(
 
 const effective = computed(() => permissions.effectiveByPage[props.resourceId]);
 
-function handleAddGrant(grant: NewPermissionGrant): void {
-  permissions.addGrant(props.resourceId, grant);
-  permissions.resolveEffective(props.resourceId, props.chain);
+async function handleAddGrant(grant: NewPermissionGrant): Promise<void> {
+  try {
+    await permissions.addGrant(props.resourceId, grant);
+    permissions.resolveEffective(props.resourceId, props.chain);
+    toast.push('Permission grant saved', 'success');
+  } catch (err) {
+    toast.push(err instanceof Error ? err.message : 'Failed to save permission grant', 'error');
+  }
 }
 
-function handleRemoveGrant(grantId: string): void {
-  permissions.removeGrant(props.resourceId, grantId);
-  permissions.resolveEffective(props.resourceId, props.chain);
+async function handleUpdateGrant(grant: PermissionGrant): Promise<void> {
+  try {
+    await permissions.addGrant(props.resourceId, {
+      subjectType: grant.subjectType,
+      subjectId: grant.subjectId,
+      resourceType: grant.resourceType,
+      role: grant.role,
+      effect: grant.effect,
+    });
+    permissions.resolveEffective(props.resourceId, props.chain);
+    toast.push('Permission grant updated', 'success');
+  } catch (err) {
+    toast.push(err instanceof Error ? err.message : 'Failed to update permission grant', 'error');
+  }
+}
+
+async function handleRemoveGrant(grantId: string): Promise<void> {
+  try {
+    await permissions.removeGrant(props.resourceId, grantId);
+    permissions.resolveEffective(props.resourceId, props.chain);
+    toast.push('Permission grant revoked', 'info');
+  } catch (err) {
+    toast.push(err instanceof Error ? err.message : 'Failed to revoke permission grant', 'error');
+  }
 }
 </script>
 
@@ -75,12 +148,20 @@ function handleRemoveGrant(grantId: string): void {
           </div>
         </div>
 
-        <PermissionGrantForm :resource-type="resourceType" @submit="handleAddGrant" />
+        <PermissionGrantForm
+          v-if="canManageGrants"
+          :resource-type="resourceType"
+          :users="userOptions"
+          @submit="handleAddGrant"
+        />
 
         <div class="perm-drawer__list">
           <h3 class="perm-drawer__section-title">Active Grants</h3>
           <PermissionGrantList
             :grants="grants"
+            :can-manage="canManageGrants"
+            :subject-labels="subjectLabels"
+            @update="handleUpdateGrant"
             @remove="handleRemoveGrant"
           />
         </div>

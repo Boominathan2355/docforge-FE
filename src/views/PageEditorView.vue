@@ -15,6 +15,7 @@ import HtmlPreviewPane from '@/components/editor/HtmlPreviewPane.vue';
 import DocumentPreviewPane from '@/components/editor/DocumentPreviewPane.vue';
 import EditorStatusBar from '@/components/editor/EditorStatusBar.vue';
 import PermissionDrawer from '@/components/permissions/PermissionDrawer.vue';
+import VersionHistoryDrawer from '@/components/editor/VersionHistoryDrawer.vue';
 import CommentPane from '@/components/comments/CommentPane.vue';
 import AttachmentTray from '@/components/attachments/AttachmentTray.vue';
 import { useAuthStore } from '@/stores/auth.store';
@@ -24,6 +25,7 @@ import { useWorkspaceStore } from '@/stores/workspace.store';
 import { useEditorState } from '@/composables/useEditorState';
 import { useKeyboardShortcuts } from '@/composables/useKeyboardShortcuts';
 import { useToast } from '@/composables/useToast';
+import { apiFetch } from '@/utils/api-client';
 import { computeDocumentStats } from '@/utils/document-stats';
 import {
   copyActiveSource,
@@ -66,6 +68,7 @@ const sources = reactive<Required<EditorSources>>({
 
 const splitPaneRef = ref<InstanceType<typeof MarkdownSplitPane> | null>(null);
 const permDrawerOpen = ref<boolean>(false);
+const historyDrawerOpen = ref<boolean>(false);
 const showComments = ref<boolean>(false);
 const showAttachments = ref<boolean>(false);
 const pendingDeletePageId = ref<string | null>(null);
@@ -183,8 +186,58 @@ function clearTempDraft(id: string): void {
 
 const flatPages = computed(() => workspace.getFlatPages());
 
+interface RemoteCommentNode {
+  _id?: string;
+  id?: string;
+  body: string;
+  parentComment?: string | null;
+  createdAt?: string;
+  createdBy?: { name?: string; username?: string } | string | null;
+  replies?: RemoteCommentNode[];
+}
+
+function flattenCommentTree(nodes: RemoteCommentNode[], parentId: string | null = null): Comment[] {
+  const result: Comment[] = [];
+  for (const node of nodes) {
+    const id = node.id || String(node._id || '');
+    const author =
+      typeof node.createdBy === 'string'
+        ? node.createdBy
+        : node.createdBy?.name || node.createdBy?.username || 'User';
+    result.push({
+      id,
+      page: pageId.value,
+      space: '',
+      parentComment: node.parentComment ?? parentId,
+      body: node.body,
+      createdBy: author,
+      createdAt: node.createdAt || '',
+    });
+    if (Array.isArray(node.replies) && node.replies.length > 0) {
+      result.push(...flattenCommentTree(node.replies, id));
+    }
+  }
+  return result;
+}
+
+async function fetchRemoteComments(id: string): Promise<void> {
+  if (!id) return;
+  try {
+    const data = await apiFetch<{ comments?: RemoteCommentNode[] }>(
+      `/api/pages/${id}/comments`,
+      { silentAuthRedirect: true },
+    );
+    if (Array.isArray(data.comments)) {
+      comments.value = flattenCommentTree(data.comments);
+    }
+  } catch {
+    // Keep existing comments if offline
+  }
+}
+
 async function fetchRemotePage(id: string): Promise<void> {
   if (!id) return;
+  void fetchRemoteComments(id);
   try {
     const headers: Record<string, string> = auth.token
       ? { Authorization: `Bearer ${auth.token}` }
@@ -453,6 +506,53 @@ async function handleUpdate(): Promise<void> {
   }
 }
 
+function handleVersionRestored(restored: {
+  title: string;
+  content: string;
+  updatedAt?: string;
+  updatedBy?: string;
+}): void {
+  const actorName = restored.updatedBy || auth.user?.name || '';
+  const now = restored.updatedAt || new Date().toISOString();
+  editorState.title.value = restored.title;
+  sources.markdown = restored.content;
+  editorState.setFormat('markdown');
+  workspace.updatePageTitle(pageId.value, restored.title);
+  workspace.savePageDocument(pageId.value, {
+    title: restored.title,
+    markdown: restored.content,
+    html: sources.html,
+    code: sources.code,
+    format: 'markdown',
+    codeLang: editorState.codeLang.value,
+    createdBy: editorStore.createdBy,
+    updatedBy: actorName,
+    updatedAt: now,
+  });
+  editorStore.loadPage({
+    id: pageId.value,
+    title: restored.title,
+    content: restored.content,
+    format: 'markdown',
+    codeLang: editorState.codeLang.value,
+    createdBy: editorStore.createdBy,
+    updatedBy: actorName,
+    updatedAt: now,
+  });
+  savedSnapshot.value = {
+    title: restored.title,
+    markdown: restored.content,
+    html: sources.html,
+    code: sources.code,
+    format: 'markdown',
+    codeLang: editorState.codeLang.value,
+    savedAt: now,
+  };
+  clearTempDraft(pageId.value);
+  isEditing.value = false;
+  mode.value = 'preview';
+}
+
 function handleSelectPage(targetId: string): void {
   void router.push(`/projects/${projectId.value}/products/${productId.value}/pages/${targetId}`);
 }
@@ -489,47 +589,35 @@ async function confirmDeletePage(): Promise<void> {
 
 async function handleCreateComment(payload: { body: string; parentId?: string | null }): Promise<void> {
   try {
-    const response = await fetch(`/api/pages/${pageId.value}/comments`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        ...(auth.token ? { Authorization: `Bearer ${auth.token}` } : {}),
+    const data = await apiFetch<{ comment?: RemoteCommentNode }>(
+      `/api/pages/${pageId.value}/comments`,
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          body: payload.body,
+          parentCommentId: payload.parentId ?? undefined,
+        }),
       },
-      body: JSON.stringify({
-        body: payload.body,
-        parentCommentId: payload.parentId ?? undefined,
-      }),
-    });
-    const data = (await response.json().catch(() => ({}))) as {
-      comment?: Comment & { _id?: string };
-      message?: string;
-    };
-    if (!response.ok || !data.comment) {
-      toast.push(data.message || 'Failed to add comment', 'error');
+    );
+    if (!data.comment) {
+      toast.push('Failed to add comment', 'error');
       return;
     }
-    comments.value = [
-      ...comments.value,
-      { ...data.comment, id: data.comment.id || String(data.comment._id || '') },
-    ];
-  } catch {
-    toast.push('Unable to reach backend', 'error');
+    const created = flattenCommentTree([data.comment], payload.parentId ?? null)[0];
+    if (created) {
+      comments.value = [...comments.value, created];
+    }
+  } catch (err) {
+    toast.push(err instanceof Error ? err.message : 'Failed to add comment', 'error');
   }
 }
 
 async function handleDeleteComment(commentId: string): Promise<void> {
   try {
-    const response = await fetch(`/api/comments/${commentId}`, {
-      method: 'DELETE',
-      headers: auth.token ? { Authorization: `Bearer ${auth.token}` } : {},
-    });
-    if (!response.ok) {
-      toast.push('Failed to delete comment', 'error');
-      return;
-    }
+    await apiFetch(`/api/comments/${commentId}`, { method: 'DELETE' });
     comments.value = comments.value.filter((c) => c.id !== commentId);
-  } catch {
-    toast.push('Unable to reach backend', 'error');
+  } catch (err) {
+    toast.push(err instanceof Error ? err.message : 'Failed to delete comment', 'error');
   }
 }
 
@@ -615,6 +703,7 @@ useKeyboardShortcuts({
           }
         "
         @open-permissions="permDrawerOpen = true"
+        @open-history="historyDrawerOpen = true"
         @toggle-comments="showComments = !showComments"
         @toggle-attachments="showAttachments = !showAttachments"
         @start-edit="startEdit"
@@ -680,7 +769,7 @@ useKeyboardShortcuts({
         <CommentPane
           v-if="showComments"
           :comments="comments"
-          :can-comment="canEdit"
+          :can-comment="canView"
           @create="handleCreateComment"
           @delete="handleDeleteComment"
         />
@@ -723,6 +812,16 @@ useKeyboardShortcuts({
         { type: 'project', id: projectId },
       ]"
       @close="permDrawerOpen = false"
+    />
+
+    <VersionHistoryDrawer
+      :open="historyDrawerOpen"
+      :page-id="pageId"
+      :current-title="editorState.title.value"
+      :current-content="activeContent"
+      :can-edit="canEdit"
+      @close="historyDrawerOpen = false"
+      @restored="handleVersionRestored"
     />
 
     <ConfirmDialog

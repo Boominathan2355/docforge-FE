@@ -7,6 +7,7 @@ const ALLOWED_TAGS = new Set<string>([
 
 const ALLOWED_ATTRS = new Set<string>(['href', 'src', 'alt', 'title', 'class']);
 
+const SAFE_IMAGE_DATA_PATTERN = /^\s*data:image\/(png|jpe?g|gif|webp);base64,[a-z0-9+/=]+\s*$/i;
 const DANGEROUS_URI_PATTERN = /^\s*(javascript|vbscript|data):/i;
 
 export function sanitizeHtmlFragment(html: string | null | undefined = ''): string {
@@ -33,6 +34,9 @@ export function sanitizeHtmlFragment(html: string | null | undefined = ''): stri
           el.removeAttribute(attr.name);
           continue;
         }
+        if (name === 'src' && tag === 'img' && SAFE_IMAGE_DATA_PATTERN.test(attr.value)) {
+          continue;
+        }
         if ((name === 'href' || name === 'src') && DANGEROUS_URI_PATTERN.test(attr.value)) {
           el.setAttribute(attr.name, '#');
         }
@@ -40,6 +44,10 @@ export function sanitizeHtmlFragment(html: string | null | undefined = ''): stri
 
       if (tag === 'a') {
         el.setAttribute('rel', 'noopener noreferrer');
+        const href = el.getAttribute('href') || '';
+        if (/^https?:\/\//i.test(href)) {
+          el.setAttribute('target', '_blank');
+        }
       }
     }
 

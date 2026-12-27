@@ -33,6 +33,7 @@ const props = withDefaults(
 const emit = defineEmits<{
   (e: 'update:title', value: string): void;
   (e: 'open-permissions'): void;
+  (e: 'open-history'): void;
   (e: 'toggle-comments'): void;
   (e: 'toggle-attachments'): void;
   (e: 'start-edit'): void;
@@ -87,6 +88,9 @@ function handleTitleInput(event: Event): void {
       </button>
       <button type="button" class="btn btn--sm" @click="emit('toggle-attachments')">
         Files ({{ attachmentCount }})
+      </button>
+      <button type="button" class="btn btn--sm" @click="emit('open-history')">
+        History
       </button>
       <button
         v-if="canManage"

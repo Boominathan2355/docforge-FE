@@ -20,6 +20,21 @@ function handleReply(body: string): void {
   replying.value = false;
   emit('reply', { parentId: props.comment.id, body });
 }
+
+interface BodySegment {
+  text: string;
+  isMention: boolean;
+}
+
+function splitMentions(text: string): BodySegment[] {
+  const parts = String(text || '').split(/(@[a-zA-Z0-9._-]+(?:@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,})?)/g);
+  return parts
+    .filter((p) => p.length > 0)
+    .map((p) => ({
+      text: p,
+      isMention: /^@[a-zA-Z0-9._-]+(?:@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,})?$/.test(p),
+    }));
+}
 </script>
 
 <template>
@@ -30,7 +45,12 @@ function handleReply(body: string): void {
         {{ comment.createdAt ? new Date(comment.createdAt).toLocaleDateString() : 'Just now' }}
       </span>
     </div>
-    <p class="comment-thread__body">{{ comment.body }}</p>
+    <p class="comment-thread__body">
+      <template v-for="(seg, idx) in splitMentions(comment.body)" :key="idx">
+        <span v-if="seg.isMention" class="comment-thread__mention">{{ seg.text }}</span>
+        <template v-else>{{ seg.text }}</template>
+      </template>
+    </p>
     <div class="comment-thread__actions">
       <button type="button" class="symbol-btn" @click="replying = !replying">
         {{ replying ? 'Cancel' : 'Reply' }}
@@ -47,7 +67,7 @@ function handleReply(body: string): void {
 
     <div v-if="replying" class="comment-thread__composer">
       <CommentComposer
-        placeholder="Write a reply..."
+        placeholder="Write a reply... Use @username to mention"
         submit-label="Reply"
         @submit="handleReply"
       />
@@ -67,7 +87,12 @@ function handleReply(body: string): void {
             ×
           </button>
         </div>
-        <p class="comment-thread__body">{{ reply.body }}</p>
+        <p class="comment-thread__body">
+          <template v-for="(seg, idx) in splitMentions(reply.body)" :key="idx">
+            <span v-if="seg.isMention" class="comment-thread__mention">{{ seg.text }}</span>
+            <template v-else>{{ seg.text }}</template>
+          </template>
+        </p>
       </div>
     </div>
   </div>
@@ -126,5 +151,13 @@ function handleReply(body: string): void {
   display: flex;
   flex-direction: column;
   gap: 4px;
+}
+
+.comment-thread__mention {
+  color: var(--accent-color-strong);
+  background: color-mix(in srgb, var(--accent-color) 14%, transparent);
+  border-radius: var(--radius-sm);
+  padding: 0 4px;
+  font-weight: 600;
 }
 </style>

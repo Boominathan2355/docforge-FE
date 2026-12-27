@@ -40,7 +40,8 @@ const SNIPPETS: ReadonlyArray<{ label: string; title: string; snippet: MarkdownS
   { label: 'I', title: 'Italic (Mod+I)', snippet: { before: '*', after: '*', placeholder: 'italic text' } },
   { label: 'H2', title: 'Heading 2', snippet: { before: '## ', after: '', placeholder: 'Section heading' } },
   { label: '</>', title: 'Inline code', snippet: { before: '`', after: '`', placeholder: 'code' } },
-  { label: 'Link', title: 'Insert link', snippet: { before: '[', after: '](https://example.com)', placeholder: 'link text' } },
+  { label: 'Link', title: 'Insert website link', snippet: { before: '[', after: '](https://example.com)', placeholder: 'link text' } },
+  { label: 'Img', title: 'Insert image', snippet: { before: '![', after: '](https://example.com/image.png)', placeholder: 'image alt' } },
   { label: 'List', title: 'Bullet list', snippet: { before: '- ', after: '', placeholder: 'List item' } },
   { label: 'Quote', title: 'Blockquote', snippet: { before: '> ', after: '', placeholder: 'Callout note' } },
   {

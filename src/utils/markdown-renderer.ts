@@ -15,27 +15,48 @@ export function sanitizeUrl(url: string | null | undefined = ''): string {
   return '#';
 }
 
+export function sanitizeImageUrl(url: string | null | undefined = ''): string {
+  const trimmed = String(url ?? '').trim();
+  if (/^(https?:\/\/|\/|#)/i.test(trimmed)) {
+    return trimmed;
+  }
+  if (/^data:image\/(png|jpe?g|gif|webp);base64,[a-z0-9+/=]+$/i.test(trimmed)) {
+    return trimmed;
+  }
+  return '#';
+}
+
 function renderInlineMarkdown(text: string): string {
   let out = escapeHtml(text);
-  const codeSpans: string[] = [];
+  const protectedTokens: string[] = [];
+  const hold = (html: string): string => {
+    const idx = protectedTokens.length;
+    protectedTokens.push(html);
+    return `\u0000TOK${idx}\u0000`;
+  };
 
-  out = out.replace(/`([^`]+)`/g, (_match, code: string) => {
-    const idx = codeSpans.length;
-    codeSpans.push(`<code>${code}</code>`);
-    return `\u0000CODE${idx}\u0000`;
-  });
+  out = out.replace(/`([^`]+)`/g, (_match, code: string) => hold(`<code>${code}</code>`));
 
   out = out.replace(/!\[([^\]]*)\]\(([^)]+)\)/g, (_match, alt: string, url: string) => {
-    return `<img src="${escapeHtml(sanitizeUrl(url))}" alt="${alt}" />`;
+    return hold(`<img src="${escapeHtml(sanitizeImageUrl(url))}" alt="${alt}" loading="lazy" />`);
   });
+
   out = out.replace(/\[([^\]]+)\]\(([^)]+)\)/g, (_match, label: string, url: string) => {
-    return `<a href="${escapeHtml(sanitizeUrl(url))}" target="_blank" rel="noopener noreferrer">${label}</a>`;
+    return hold(
+      `<a href="${escapeHtml(sanitizeUrl(url))}" target="_blank" rel="noopener noreferrer">${label}</a>`,
+    );
   });
+
+  out = out.replace(/(https?:\/\/[^\s<>"')\]]+)/gi, (rawUrl: string) => {
+    const clean = sanitizeUrl(rawUrl);
+    return hold(`<a href="${escapeHtml(clean)}" target="_blank" rel="noopener noreferrer">${rawUrl}</a>`);
+  });
+
   out = out.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
   out = out.replace(/\*([^*]+)\*/g, '<em>$1</em>');
   out = out.replace(/~~([^~]+)~~/g, '<del>$1</del>');
 
-  out = out.replace(/\u0000CODE(\d+)\u0000/g, (_match, i: string) => codeSpans[Number(i)] ?? '');
+  out = out.replace(/\u0000TOK(\d+)\u0000/g, (_match, i: string) => protectedTokens[Number(i)] ?? '');
   return out;
 }
 

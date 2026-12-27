@@ -20,6 +20,10 @@ async function handleSubmit(): Promise<void> {
     errorMessage.value = 'Username and password are required.';
     return;
   }
+  if (/\s/.test(username.value) || /\s/.test(password.value)) {
+    errorMessage.value = 'Username and password cannot contain spaces.';
+    return;
+  }
 
   submitting.value = true;
   try {
@@ -50,6 +54,7 @@ async function handleSubmit(): Promise<void> {
           autocomplete="username"
           minlength="2"
           required
+          @input="username = username.replace(/\s+/g, '')"
         />
       </label>
 
@@ -63,6 +68,7 @@ async function handleSubmit(): Promise<void> {
             autocomplete="current-password"
             minlength="8"
             required
+            @input="password = password.replace(/\s+/g, '')"
           />
           <button
             type="button"

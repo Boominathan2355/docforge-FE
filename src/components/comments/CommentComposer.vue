@@ -8,7 +8,7 @@ const props = withDefaults(
     disabled?: boolean;
   }>(),
   {
-    placeholder: 'Add a review comment...',
+    placeholder: 'Add a comment... Use @username to mention',
     submitLabel: 'Post',
     disabled: false,
   },

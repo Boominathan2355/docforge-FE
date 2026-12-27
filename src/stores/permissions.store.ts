@@ -19,12 +19,24 @@ export const usePermissionsStore = defineStore('permissions', () => {
   const effectiveByPage = reactive<Record<string, EffectivePermissionSummary>>({});
   const resolver = usePermissionResolver();
 
-  function loadGrants(
+  async function loadGrants(
     resourceId: string,
-    initialGrants: PermissionGrant[] = [],
-  ): PermissionGrant[] {
-    if (!grantsByResource[resourceId]) {
-      grantsByResource[resourceId] = initialGrants.length ? [...initialGrants] : [];
+    resourceType?: PermissionGrant['resourceType'],
+  ): Promise<PermissionGrant[]> {
+    if (!resourceId) return [];
+    if (resourceType) {
+      const data = await apiFetch<{ grants?: Array<PermissionGrant & { _id?: string }> }>(
+        `/api/admin/grants?resourceType=${encodeURIComponent(resourceType)}&resourceId=${encodeURIComponent(resourceId)}`,
+      );
+      grantsByResource[resourceId] = Array.isArray(data.grants)
+        ? data.grants.map((g) => ({
+            ...g,
+            id: g.id || String(g._id || ''),
+            role: String(g.role || 'VIEWER').toUpperCase() as ResourceRole,
+          }))
+        : [];
+    } else if (!grantsByResource[resourceId]) {
+      grantsByResource[resourceId] = [];
     }
     return grantsByResource[resourceId];
   }
@@ -48,15 +60,27 @@ export const usePermissionsStore = defineStore('permissions', () => {
       },
     );
     if (!data.grant) {
-      throw new Error('Failed to add permission grant');
+      throw new Error('Failed to save permission grant');
     }
 
     const created: PermissionGrant = {
       ...data.grant,
       id: data.grant.id || String(data.grant._id || ''),
+      role: String(data.grant.role || grant.role).toUpperCase() as ResourceRole,
     };
     const list = grantsByResource[resourceId] || (grantsByResource[resourceId] = []);
-    list.push(created);
+    const existingIdx = list.findIndex(
+      (item) =>
+        item.id === created.id ||
+        (item.subjectType === created.subjectType &&
+          item.subjectId === created.subjectId &&
+          item.resourceType === created.resourceType),
+    );
+    if (existingIdx >= 0) {
+      list[existingIdx] = created;
+    } else {
+      list.unshift(created);
+    }
     return created;
   }
 

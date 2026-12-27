@@ -86,6 +86,14 @@ function closeForm(): void {
 
 async function submitUserForm(): Promise<void> {
   const isEdit = Boolean(editingUserId.value);
+  if (/\s/.test(newUsername.value)) {
+    toast.push('Username cannot contain spaces', 'error');
+    return;
+  }
+  if (newPassword.value.length > 0 && /\s/.test(newPassword.value)) {
+    toast.push('Password cannot contain spaces', 'error');
+    return;
+  }
   try {
     const url = isEdit ? `/api/admin/users/${editingUserId.value}` : '/api/admin/users';
     const method = isEdit ? 'PATCH' : 'POST';
@@ -95,7 +103,7 @@ async function submitUserForm(): Promise<void> {
       name: newName.value.trim() || newUsername.value.trim(),
       role: newRole.value,
     };
-    if (!isEdit || newPassword.value.trim().length > 0) {
+    if (!isEdit || newPassword.value.length > 0) {
       payload.password = newPassword.value;
     }
 
@@ -182,9 +190,10 @@ onMounted(() => {
           v-model="newUsername"
           type="text"
           class="field-input"
-          placeholder="Username"
+          placeholder="Username (no spaces)"
           minlength="2"
           required
+          @input="newUsername = newUsername.replace(/\s+/g, '')"
         />
         <input
           v-model="newName"
@@ -197,9 +206,10 @@ onMounted(() => {
             v-model="newPassword"
             :type="showFormPassword ? 'text' : 'password'"
             class="field-input"
-            :placeholder="editingUserId ? 'New password (optional)' : 'Password (min 8 chars)'"
+            :placeholder="editingUserId ? 'New password (optional)' : 'Password (min 8 chars, no spaces)'"
             :minlength="editingUserId ? undefined : 8"
             :required="!editingUserId"
+            @input="newPassword = newPassword.replace(/\s+/g, '')"
           />
           <button
             type="button"

@@ -3,11 +3,20 @@ import { ref } from 'vue';
 import type { GrantEffect, ResourceRole, ResourceType, SubjectType } from '@/types';
 import type { NewPermissionGrant } from '@/stores/permissions.store';
 
+export interface GrantUserOption {
+  id: string;
+  username?: string;
+  name: string;
+}
+
 const props = withDefaults(
   defineProps<{
     resourceType: ResourceType;
+    users?: GrantUserOption[];
   }>(),
-  {},
+  {
+    users: () => [],
+  },
 );
 
 const emit = defineEmits<{
@@ -47,12 +56,24 @@ function handleSubmit(): void {
       </label>
 
       <label class="grant-form__field">
-        <span>Subject ID</span>
+        <span>{{ subjectType === 'user' ? 'User' : 'Group ID' }}</span>
+        <select
+          v-if="subjectType === 'user' && users.length > 0"
+          v-model="subjectId"
+          class="field-select"
+          required
+        >
+          <option value="" disabled>Select user…</option>
+          <option v-for="u in users" :key="u.id" :value="u.id">
+            {{ u.name }} ({{ u.username || u.id }})
+          </option>
+        </select>
         <input
+          v-else
           v-model="subjectId"
           type="text"
           class="field-input"
-          placeholder="usr-1 or grp-engineering"
+          :placeholder="subjectType === 'user' ? 'User ID' : 'grp-engineering'"
           required
         />
       </label>
