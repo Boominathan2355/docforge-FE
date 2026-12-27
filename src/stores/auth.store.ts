@@ -28,11 +28,11 @@ export const useAuthStore = defineStore('auth', () => {
     localStorage.setItem(STORAGE_KEY_USER, JSON.stringify(nextUser));
   }
 
-  async function login({ email, password }: LoginPayload): Promise<User> {
+  async function login({ username, password }: LoginPayload): Promise<User> {
     const response = await fetch('/api/auth/login', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email, password }),
+      body: JSON.stringify({ username, password }),
     });
 
     const data = (await response.json().catch(() => ({}))) as AuthResponse & { message?: string };
@@ -51,8 +51,8 @@ export const useAuthStore = defineStore('auth', () => {
   }
 
   async function bootstrapSuperAdmin(payload: {
-    name: string;
-    email: string;
+    name?: string;
+    username: string;
     password: string;
   }): Promise<User> {
     const response = await fetch('/api/auth/bootstrap-super-admin', {

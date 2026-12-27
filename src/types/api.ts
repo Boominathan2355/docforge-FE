@@ -1,7 +1,7 @@
 import type { User } from './domain';
 
 export interface LoginPayload {
-  email: string;
+  username: string;
   password: string;
 }
 

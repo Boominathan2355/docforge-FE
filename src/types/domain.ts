@@ -9,8 +9,9 @@ export type GrantEffect = 'allow' | 'deny';
 export interface User {
   id: string;
   _id?: string;
+  username?: string;
   name: string;
-  email: string;
+  email?: string;
   role: GlobalRole;
   groupIds?: string[];
   isActive?: boolean;

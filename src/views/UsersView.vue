@@ -17,15 +17,15 @@ const toast = useToast();
 const users = ref<UserRow[]>([]);
 const pendingAction = ref<{ type: 'deactivate' | 'delete'; user: UserRow } | null>(null);
 
+const newUsername = ref<string>('');
 const newName = ref<string>('');
-const newEmail = ref<string>('');
 const newPassword = ref<string>('');
 const newRole = ref<GlobalRole>('MEMBER');
 const showCreateForm = ref<boolean>(false);
 
 const columns: TableColumn<UserRow>[] = [
+  { key: 'username', label: 'Username', sortable: true },
   { key: 'name', label: 'Name', sortable: true },
-  { key: 'email', label: 'Email', sortable: true },
   { key: 'role', label: 'Global Role', sortable: true },
   { key: 'isActive', label: 'Status' },
   { key: 'actions', label: 'Actions' },
@@ -58,8 +58,8 @@ async function createUser(): Promise<void> {
         ...(auth.token ? { Authorization: `Bearer ${auth.token}` } : {}),
       },
       body: JSON.stringify({
-        name: newName.value.trim(),
-        email: newEmail.value.trim(),
+        username: newUsername.value.trim(),
+        name: newName.value.trim() || newUsername.value.trim(),
         password: newPassword.value,
         role: newRole.value,
       }),
@@ -72,8 +72,8 @@ async function createUser(): Promise<void> {
     }
 
     users.value = [data.user, ...users.value];
+    newUsername.value = '';
     newName.value = '';
-    newEmail.value = '';
     newPassword.value = '';
     newRole.value = 'MEMBER';
     showCreateForm.value = false;
@@ -165,8 +165,8 @@ onMounted(() => {
       </header>
 
       <form v-if="showCreateForm" class="users-view__form card" @submit.prevent="createUser">
-        <input v-model="newName" type="text" class="field-input" placeholder="Full Name" required />
-        <input v-model="newEmail" type="email" class="field-input" placeholder="Email" required />
+        <input v-model="newUsername" type="text" class="field-input" placeholder="Username" minlength="2" required />
+        <input v-model="newName" type="text" class="field-input" placeholder="Full Name (optional)" />
         <input v-model="newPassword" type="password" class="field-input" placeholder="Password (min 8 chars)" minlength="8" required />
         <select v-model="newRole" class="field-select" aria-label="New user role">
           <option value="MEMBER">MEMBER</option>

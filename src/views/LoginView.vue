@@ -10,7 +10,7 @@ const route = useRoute();
 
 const mode = ref<'login' | 'bootstrap'>('login');
 const name = ref<string>('');
-const email = ref<string>('');
+const username = ref<string>('');
 const password = ref<string>('');
 const showPassword = ref<boolean>(false);
 const submitting = ref<boolean>(false);
@@ -18,13 +18,8 @@ const errorMessage = ref<string>('');
 
 async function handleSubmit(): Promise<void> {
   errorMessage.value = '';
-  if (!email.value.trim() || !password.value.trim()) {
-    errorMessage.value = 'Email and password are required.';
-    return;
-  }
-
-  if (mode.value === 'bootstrap' && !name.value.trim()) {
-    errorMessage.value = 'Full name is required to create Super Admin.';
+  if (!username.value.trim() || !password.value.trim()) {
+    errorMessage.value = 'Username and password are required.';
     return;
   }
 
@@ -32,12 +27,12 @@ async function handleSubmit(): Promise<void> {
   try {
     if (mode.value === 'bootstrap') {
       await auth.bootstrapSuperAdmin({
-        name: name.value.trim(),
-        email: email.value.trim(),
+        name: name.value.trim() || username.value.trim(),
+        username: username.value.trim(),
         password: password.value,
       });
     } else {
-      await auth.login({ email: email.value.trim(), password: password.value });
+      await auth.login({ username: username.value.trim(), password: password.value });
     }
     const redirect = typeof route.query.redirect === 'string' ? route.query.redirect : '/dashboard';
     await router.push(redirect);
@@ -79,29 +74,28 @@ async function handleSubmit(): Promise<void> {
         {{
           mode === 'bootstrap'
             ? 'Initialize the first SUPER_ADMIN account in the backend database.'
-            : 'Sign in with your backend account to access projects and governance.'
+            : 'Sign in with your username and password.'
         }}
       </p>
 
       <label v-if="mode === 'bootstrap'" class="login-form__field">
-        <span>Full Name</span>
+        <span>Full Name (optional)</span>
         <input
           v-model="name"
           type="text"
           class="field-input"
           autocomplete="name"
-          minlength="2"
-          required
         />
       </label>
 
       <label class="login-form__field">
-        <span>Work Email</span>
+        <span>Username</span>
         <input
-          v-model="email"
-          type="email"
+          v-model="username"
+          type="text"
           class="field-input"
-          autocomplete="email"
+          autocomplete="username"
+          minlength="2"
           required
         />
       </label>
