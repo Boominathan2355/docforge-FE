@@ -2,12 +2,13 @@
 import { computed, onMounted, ref } from 'vue';
 import AppLayout from '@/layouts/AppLayout.vue';
 import DataTable from '@/components/common/DataTable.vue';
-import { useAuthStore } from '@/stores/auth.store';
+import { useToast } from '@/composables/useToast';
+import { apiFetch } from '@/utils/api-client';
 import type { AuditLog, TableColumn } from '@/types';
 
 type AuditRow = AuditLog & Record<string, unknown>;
 
-const auth = useAuthStore();
+const toast = useToast();
 const filterQuery = ref<string>('');
 const logs = ref<AuditRow[]>([]);
 
@@ -21,16 +22,12 @@ const columns: TableColumn<AuditRow>[] = [
 
 async function loadAuditLogs(): Promise<void> {
   try {
-    const response = await fetch('/api/admin/audit-logs', {
-      headers: auth.token ? { Authorization: `Bearer ${auth.token}` } : {},
-    });
-    if (!response.ok) return;
-    const data = (await response.json()) as { logs?: Array<AuditRow & { _id?: string }> };
+    const data = await apiFetch<{ logs?: Array<AuditRow & { _id?: string }> }>('/api/admin/audit-logs');
     if (Array.isArray(data.logs)) {
       logs.value = data.logs.map((item) => ({ ...item, id: item.id || String(item._id || '') }));
     }
-  } catch {
-    // Keep empty list when API is unavailable
+  } catch (err) {
+    toast.push(err instanceof Error ? err.message : 'Failed to load audit logs', 'error');
   }
 }
 
@@ -86,11 +83,11 @@ const filteredLogs = computed<AuditRow[]>(() => {
 
 <style scoped>
 .audit-view {
-  padding: 24px;
+  padding: 16px 20px;
   display: flex;
   flex-direction: column;
-  gap: 16px;
-  max-width: 1080px;
+  gap: 14px;
+  width: 100%;
 }
 
 .audit-view__head {

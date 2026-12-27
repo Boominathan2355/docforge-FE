@@ -2,6 +2,7 @@ import { reactive } from 'vue';
 import { defineStore } from 'pinia';
 import type { HierarchyNode, PermissionGrant, ResourceRole } from '@/types';
 import { usePermissionResolver } from '@/composables/usePermissionResolver';
+import { apiFetch } from '@/utils/api-client';
 import { useAuthStore } from './auth.store';
 
 export interface EffectivePermissionSummary {
@@ -32,28 +33,22 @@ export const usePermissionsStore = defineStore('permissions', () => {
     resourceId: string,
     grant: NewPermissionGrant,
   ): Promise<PermissionGrant> {
-    const auth = useAuthStore();
-    const response = await fetch('/api/admin/grants', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        ...(auth.token ? { Authorization: `Bearer ${auth.token}` } : {}),
+    const data = await apiFetch<{ grant?: PermissionGrant & { _id?: string } }>(
+      '/api/admin/grants',
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          subjectType: grant.subjectType,
+          subjectId: grant.subjectId,
+          resourceType: grant.resourceType,
+          resourceId,
+          role: grant.role.toLowerCase(),
+          effect: grant.effect,
+        }),
       },
-      body: JSON.stringify({
-        subjectType: grant.subjectType,
-        subjectId: grant.subjectId,
-        resourceType: grant.resourceType,
-        resourceId,
-        role: grant.role.toLowerCase(),
-        effect: grant.effect,
-      }),
-    });
-    const data = (await response.json().catch(() => ({}))) as {
-      grant?: PermissionGrant & { _id?: string };
-      message?: string;
-    };
-    if (!response.ok || !data.grant) {
-      throw new Error(data.message || 'Failed to add permission grant');
+    );
+    if (!data.grant) {
+      throw new Error('Failed to add permission grant');
     }
 
     const created: PermissionGrant = {
@@ -66,15 +61,7 @@ export const usePermissionsStore = defineStore('permissions', () => {
   }
 
   async function removeGrant(resourceId: string, grantId: string): Promise<void> {
-    const auth = useAuthStore();
-    const response = await fetch(`/api/admin/grants/${grantId}`, {
-      method: 'DELETE',
-      headers: auth.token ? { Authorization: `Bearer ${auth.token}` } : {},
-    });
-    if (!response.ok) {
-      const data = (await response.json().catch(() => ({}))) as { message?: string };
-      throw new Error(data.message || 'Failed to revoke permission grant');
-    }
+    await apiFetch(`/api/admin/grants/${grantId}`, { method: 'DELETE' });
     const list = grantsByResource[resourceId];
     if (!list) return;
     grantsByResource[resourceId] = list.filter((g) => g.id !== grantId);

@@ -64,11 +64,11 @@ onMounted(() => {
 
 <style scoped>
 .admin-overview {
-  padding: 24px;
+  padding: 16px 20px;
   display: flex;
   flex-direction: column;
-  gap: 20px;
-  max-width: 1020px;
+  gap: 16px;
+  width: 100%;
 }
 
 .admin-overview__head {

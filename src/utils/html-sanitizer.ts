@@ -5,7 +5,9 @@ const ALLOWED_TAGS = new Set<string>([
   'tr', 'ul',
 ]);
 
-const ALLOWED_ATTRS = new Set<string>(['href', 'src', 'alt', 'title', 'class', 'style']);
+const ALLOWED_ATTRS = new Set<string>(['href', 'src', 'alt', 'title', 'class']);
+
+const DANGEROUS_URI_PATTERN = /^\s*(javascript|vbscript|data):/i;
 
 export function sanitizeHtmlFragment(html: string | null | undefined = ''): string {
   const input = String(html ?? '');
@@ -31,9 +33,13 @@ export function sanitizeHtmlFragment(html: string | null | undefined = ''): stri
           el.removeAttribute(attr.name);
           continue;
         }
-        if ((name === 'href' || name === 'src') && /^\s*javascript:/i.test(attr.value)) {
+        if ((name === 'href' || name === 'src') && DANGEROUS_URI_PATTERN.test(attr.value)) {
           el.setAttribute(attr.name, '#');
         }
+      }
+
+      if (tag === 'a') {
+        el.setAttribute('rel', 'noopener noreferrer');
       }
     }
 

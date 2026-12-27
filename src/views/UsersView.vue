@@ -3,10 +3,10 @@ import { onMounted, ref } from 'vue';
 import AppLayout from '@/layouts/AppLayout.vue';
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue';
 import DataTable from '@/components/common/DataTable.vue';
-import ToastHost from '@/components/common/ToastHost.vue';
 import RoleBadge from '@/components/shell/RoleBadge.vue';
 import { useToast } from '@/composables/useToast';
 import { useAuthStore } from '@/stores/auth.store';
+import { apiFetch } from '@/utils/api-client';
 import type { GlobalRole, TableColumn, User } from '@/types';
 
 type UserRow = User & Record<string, unknown>;
@@ -42,14 +42,7 @@ function normalizeGlobalRole(rawRole: unknown): GlobalRole {
 
 async function loadUsers(): Promise<void> {
   try {
-    const response = await fetch('/api/admin/users', {
-      headers: auth.token ? { Authorization: `Bearer ${auth.token}` } : {},
-    });
-    if (!response.ok) {
-      toast.push('Failed to load users from backend', 'error');
-      return;
-    }
-    const data = (await response.json()) as { users?: Array<UserRow & { _id?: string }> };
+    const data = await apiFetch<{ users?: Array<UserRow & { _id?: string }> }>('/api/admin/users');
     if (Array.isArray(data.users)) {
       users.value = data.users.map((u) => ({
         ...u,
@@ -57,8 +50,8 @@ async function loadUsers(): Promise<void> {
         role: normalizeGlobalRole(u.role),
       }));
     }
-  } catch {
-    toast.push('Unable to reach backend', 'error');
+  } catch (err) {
+    toast.push(err instanceof Error ? err.message : 'Failed to load users', 'error');
   }
 }
 
@@ -92,8 +85,8 @@ function closeForm(): void {
 }
 
 async function submitUserForm(): Promise<void> {
+  const isEdit = Boolean(editingUserId.value);
   try {
-    const isEdit = Boolean(editingUserId.value);
     const url = isEdit ? `/api/admin/users/${editingUserId.value}` : '/api/admin/users';
     const method = isEdit ? 'PATCH' : 'POST';
 
@@ -106,48 +99,36 @@ async function submitUserForm(): Promise<void> {
       payload.password = newPassword.value;
     }
 
-    const response = await fetch(url, {
+    const data = await apiFetch<{ user?: UserRow }>(url, {
       method,
-      headers: {
-        'Content-Type': 'application/json',
-        ...(auth.token ? { Authorization: `Bearer ${auth.token}` } : {}),
-      },
       body: JSON.stringify(payload),
     });
-
-    const data = (await response.json().catch(() => ({}))) as { user?: UserRow; message?: string };
-    if (!response.ok || !data.user) {
-      toast.push(data.message || `Failed to ${isEdit ? 'update' : 'create'} user`, 'error');
+    if (!data.user) {
+      toast.push(`Failed to ${isEdit ? 'update' : 'create'} user`, 'error');
       return;
     }
 
     closeForm();
     await loadUsers();
     toast.push(isEdit ? 'User updated' : 'User created', 'success');
-  } catch {
-    toast.push('Unable to reach backend', 'error');
+  } catch (err) {
+    toast.push(
+      err instanceof Error ? err.message : `Failed to ${isEdit ? 'update' : 'create'} user`,
+      'error',
+    );
   }
 }
 
 async function updateRole(userId: string, nextRole: GlobalRole): Promise<void> {
   try {
-    const response = await fetch(`/api/admin/users/${userId}/role`, {
+    await apiFetch(`/api/admin/users/${userId}/role`, {
       method: 'PATCH',
-      headers: {
-        'Content-Type': 'application/json',
-        ...(auth.token ? { Authorization: `Bearer ${auth.token}` } : {}),
-      },
       body: JSON.stringify({ role: nextRole }),
     });
-    if (response.ok) {
-      await loadUsers();
-      toast.push(`Updated role to ${nextRole}`, 'success');
-    } else {
-      const data = (await response.json().catch(() => ({}))) as { message?: string };
-      toast.push(data.message || 'Failed to update role', 'error');
-    }
-  } catch {
-    toast.push('Unable to reach backend', 'error');
+    await loadUsers();
+    toast.push(`Updated role to ${nextRole}`, 'success');
+  } catch (err) {
+    toast.push(err instanceof Error ? err.message : 'Failed to update role', 'error');
   }
 }
 
@@ -158,32 +139,20 @@ async function confirmUserAction(): Promise<void> {
 
   try {
     if (current.type === 'deactivate') {
-      const response = await fetch(`/api/admin/users/${current.user.id}/deactivate`, {
+      await apiFetch(`/api/admin/users/${current.user.id}/deactivate`, {
         method: 'PATCH',
-        headers: auth.token ? { Authorization: `Bearer ${auth.token}` } : {},
       });
-      if (!response.ok) {
-        const data = (await response.json().catch(() => ({}))) as { message?: string };
-        toast.push(data.message || 'Failed to deactivate user', 'error');
-        return;
-      }
       await loadUsers();
       toast.push(`Deactivated ${current.user.name}`, 'info');
     } else {
-      const response = await fetch(`/api/admin/users/${current.user.id}`, {
+      await apiFetch(`/api/admin/users/${current.user.id}`, {
         method: 'DELETE',
-        headers: auth.token ? { Authorization: `Bearer ${auth.token}` } : {},
       });
-      if (!response.ok) {
-        const data = (await response.json().catch(() => ({}))) as { message?: string };
-        toast.push(data.message || 'Failed to delete user', 'error');
-        return;
-      }
       await loadUsers();
       toast.push(`Deleted ${current.user.name}`, 'info');
     }
-  } catch {
-    toast.push('Unable to reach backend', 'error');
+  } catch (err) {
+    toast.push(err instanceof Error ? err.message : 'User action failed', 'error');
   }
 }
 
@@ -319,18 +288,16 @@ onMounted(() => {
       @confirm="confirmUserAction"
       @cancel="pendingAction = null"
     />
-
-    <ToastHost />
   </AppLayout>
 </template>
 
 <style scoped>
 .users-view {
-  padding: 24px;
+  padding: 16px 20px;
   display: flex;
   flex-direction: column;
-  gap: 16px;
-  max-width: 1120px;
+  gap: 14px;
+  width: 100%;
 }
 
 .users-view__head {

@@ -29,15 +29,23 @@ export const useAuthStore = defineStore('auth', () => {
   }
 
   async function login({ username, password }: LoginPayload): Promise<User> {
-    const response = await fetch('/api/auth/login', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ username, password }),
-    });
+    let response: Response;
+    try {
+      response = await fetch('/api/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username, password }),
+      });
+    } catch {
+      throw new Error('Network error: unable to reach DocForge API server');
+    }
 
-    const data = (await response.json().catch(() => ({}))) as AuthResponse & { message?: string };
+    const data = (await response.json().catch(() => ({}))) as AuthResponse & {
+      message?: string;
+      error?: { message?: string };
+    };
     if (!response.ok) {
-      throw new Error(data.message || 'Invalid credentials');
+      throw new Error(data.error?.message || data.message || 'Invalid credentials');
     }
 
     const nextUser = data.user || data.data?.user;

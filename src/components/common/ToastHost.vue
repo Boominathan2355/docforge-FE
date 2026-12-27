@@ -57,8 +57,8 @@ function variantSymbol(variant?: ToastVariant): string {
 <style scoped>
 .toast-host {
   position: fixed;
+  top: 18px;
   right: 18px;
-  bottom: 18px;
   z-index: 70;
   display: flex;
   flex-direction: column;

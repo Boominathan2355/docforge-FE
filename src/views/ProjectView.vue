@@ -4,12 +4,25 @@ import { useRoute } from 'vue-router';
 import AppLayout from '@/layouts/AppLayout.vue';
 import EmptyState from '@/components/common/EmptyState.vue';
 import PermissionDrawer from '@/components/permissions/PermissionDrawer.vue';
+import { useToast } from '@/composables/useToast';
+import { useAuthStore } from '@/stores/auth.store';
 import { useWorkspaceStore } from '@/stores/workspace.store';
 import type { Product, Project } from '@/types';
 
 const route = useRoute();
+const auth = useAuthStore();
 const workspace = useWorkspaceStore();
+const toast = useToast();
 const permDrawerOpen = ref<boolean>(false);
+
+const canCreateProduct = computed<boolean>(
+  () => auth.role === 'SUPER_ADMIN' || auth.role === 'ADMIN',
+);
+
+const showProductForm = ref<boolean>(false);
+const newProductName = ref<string>('');
+const newProductDesc = ref<string>('');
+const creatingProduct = ref<boolean>(false);
 
 const projectId = computed<string>(() => String(route.params.projectId || workspace.currentProjectId));
 
@@ -21,8 +34,32 @@ const projectProducts = computed<Product[]>(() =>
   workspace.products.filter((prod) => prod.projectId === projectId.value),
 );
 
+async function submitCreateProduct(): Promise<void> {
+  if (!newProductName.value.trim()) {
+    toast.push('Product name is required', 'error');
+    return;
+  }
+  creatingProduct.value = true;
+  try {
+    const created = await workspace.createProduct({
+      name: newProductName.value,
+      description: newProductDesc.value,
+      projectId: projectId.value,
+    });
+    newProductName.value = '';
+    newProductDesc.value = '';
+    showProductForm.value = false;
+    toast.push(`Product "${created.name}" created`, 'success');
+  } catch (err) {
+    toast.push(err instanceof Error ? err.message : 'Failed to create product', 'error');
+  } finally {
+    creatingProduct.value = false;
+  }
+}
+
 onMounted(() => {
   workspace.selectProject(projectId.value);
+  void workspace.loadProjects();
   void workspace.loadProducts(projectId.value);
 });
 </script>
@@ -35,6 +72,14 @@ onMounted(() => {
     ]"
   >
     <template #topbar-actions>
+      <button
+        v-if="canCreateProduct"
+        type="button"
+        class="btn btn--primary btn--sm"
+        @click="showProductForm = !showProductForm"
+      >
+        {{ showProductForm ? 'Cancel' : '+ New Product' }}
+      </button>
       <button type="button" class="btn btn--sm" @click="permDrawerOpen = true">
         Project Permissions
       </button>
@@ -48,6 +93,29 @@ onMounted(() => {
         </div>
         <span class="chip chip--accent">{{ projectProducts.length }} products</span>
       </header>
+
+      <form
+        v-if="showProductForm && canCreateProduct"
+        class="project-view__create-form card"
+        @submit.prevent="submitCreateProduct"
+      >
+        <input
+          v-model="newProductName"
+          type="text"
+          class="input"
+          placeholder="Product name"
+          required
+        />
+        <input
+          v-model="newProductDesc"
+          type="text"
+          class="input"
+          placeholder="Description (optional)"
+        />
+        <button type="submit" class="btn btn--primary btn--sm" :disabled="creatingProduct">
+          {{ creatingProduct ? 'Creating…' : 'Create Product' }}
+        </button>
+      </form>
 
       <EmptyState
         v-if="projectProducts.length === 0"
@@ -81,11 +149,11 @@ onMounted(() => {
 
 <style scoped>
 .project-view {
-  padding: 24px;
+  padding: 16px 20px;
   display: flex;
   flex-direction: column;
-  gap: 20px;
-  max-width: 1080px;
+  gap: 16px;
+  width: 100%;
 }
 
 .project-view__header {
@@ -131,5 +199,19 @@ onMounted(() => {
   font-size: 12.5px;
   font-weight: 600;
   color: var(--accent-color-strong);
+}
+
+.project-view__create-form {
+  display: grid;
+  grid-template-columns: 1fr 1.4fr auto;
+  gap: 10px;
+  padding: 14px;
+  align-items: center;
+}
+
+@media (max-width: 720px) {
+  .project-view__create-form {
+    grid-template-columns: 1fr;
+  }
 }
 </style>

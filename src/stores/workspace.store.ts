@@ -1,7 +1,7 @@
 import { ref } from 'vue';
 import { defineStore } from 'pinia';
 import type { PageTreeNode, Product, Project, Space } from '@/types';
-import { useAuthStore } from './auth.store';
+import { apiFetch } from '@/utils/api-client';
 
 interface ProjectsApiResponse {
   projects?: Array<Project & { _id?: string }>;
@@ -31,17 +31,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
   const error = ref<string>('');
 
   async function fetchJson<T>(url: string, options: RequestInit = {}): Promise<T> {
-    const auth = useAuthStore();
-    const headers: Record<string, string> = {
-      ...(options.body ? { 'Content-Type': 'application/json' } : {}),
-      ...(auth.token ? { Authorization: `Bearer ${auth.token}` } : {}),
-    };
-    const response = await fetch(url, { ...options, headers });
-    const data = (await response.json().catch(() => ({}))) as T & { message?: string };
-    if (!response.ok) {
-      throw new Error(data.message || `HTTP ${response.status}`);
-    }
-    return data;
+    return apiFetch<T>(url, options);
   }
 
   async function loadProjects(): Promise<Project[]> {
@@ -293,6 +283,71 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     delete pageDocuments.value[pageId];
   }
 
+  async function createProject(input: { name: string; description?: string }): Promise<Project> {
+    const data = await fetchJson<{ project?: Project & { _id?: string } }>('/api/projects', {
+      method: 'POST',
+      body: JSON.stringify({
+        name: input.name.trim(),
+        description: input.description?.trim() || '',
+      }),
+    });
+    const raw = data.project;
+    if (!raw) {
+      throw new Error('Backend did not return created project');
+    }
+    const created: Project = { ...raw, id: raw.id || raw._id || '' };
+    projects.value = [created, ...projects.value];
+    currentProjectId.value = created.id;
+    return created;
+  }
+
+  async function createProduct(input: {
+    name: string;
+    description?: string;
+    projectId: string;
+  }): Promise<Product> {
+    const data = await fetchJson<{ product?: Product & { _id?: string } }>('/api/products', {
+      method: 'POST',
+      body: JSON.stringify({
+        name: input.name.trim(),
+        description: input.description?.trim() || '',
+        projectId: input.projectId,
+      }),
+    });
+    const raw = data.product;
+    if (!raw) {
+      throw new Error('Backend did not return created product');
+    }
+    const created: Product = { ...raw, id: raw.id || raw._id || '' };
+    products.value = [created, ...products.value];
+    currentProductId.value = created.id;
+    return created;
+  }
+
+  async function createSpace(input: {
+    name: string;
+    description?: string;
+    productId?: string;
+    isCompanyDoc?: boolean;
+  }): Promise<Space> {
+    const data = await fetchJson<{ space?: Space & { _id?: string } }>('/api/spaces', {
+      method: 'POST',
+      body: JSON.stringify({
+        name: input.name.trim(),
+        description: input.description?.trim() || '',
+        ...(input.productId ? { productId: input.productId } : {}),
+        ...(input.isCompanyDoc !== undefined ? { isCompanyDoc: input.isCompanyDoc } : {}),
+      }),
+    });
+    const raw = data.space;
+    if (!raw) {
+      throw new Error('Backend did not return created space');
+    }
+    const created: Space = { ...raw, id: raw.id || raw._id || '' };
+    spaces.value = [created, ...spaces.value];
+    return created;
+  }
+
   return {
     projects,
     products,
@@ -313,6 +368,9 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     getPageDocument,
     savePageDocument,
     updatePageTitle,
+    createProject,
+    createProduct,
+    createSpace,
     createPage,
     deletePage,
   };
