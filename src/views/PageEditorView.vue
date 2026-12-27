@@ -30,12 +30,6 @@ import {
   exportDocumentAsHtml,
   exportDocumentAsMarkdown,
 } from '@/utils/editor-export';
-import {
-  SAMPLE_CODE,
-  SAMPLE_HTML,
-  SAMPLE_MARKDOWN,
-  SAMPLE_TITLE,
-} from '@/demo/sample-content';
 import type {
   Attachment,
   CodeLanguage,
@@ -60,14 +54,14 @@ const toast = useToast();
 
 const projectId = computed<string>(() => String(route.params.projectId || workspace.currentProjectId));
 const productId = computed<string>(() => String(route.params.productId || workspace.currentProductId));
-const pageId = computed<string>(() => String(route.params.pageId || 'pg-rbac'));
+const pageId = computed<string>(() => String(route.params.pageId || ''));
 
 const isEditing = ref<boolean>(false);
 const mode = ref<EditorMode>('preview');
 const sources = reactive<Required<EditorSources>>({
-  markdown: SAMPLE_MARKDOWN,
-  html: SAMPLE_HTML,
-  code: SAMPLE_CODE,
+  markdown: '',
+  html: '',
+  code: '',
 });
 
 const splitPaneRef = ref<InstanceType<typeof MarkdownSplitPane> | null>(null);
@@ -76,33 +70,13 @@ const showComments = ref<boolean>(false);
 const showAttachments = ref<boolean>(false);
 const pendingDeletePageId = ref<string | null>(null);
 
-const comments = ref<Comment[]>([
-  {
-    id: 'cmt-1',
-    page: 'pg-rbac',
-    space: 'spc-arch',
-    parentComment: null,
-    body: 'Confirmed that explicit deny takes precedence over inherited space grants.',
-    createdBy: 'Maya Lin',
-    createdAt: new Date().toISOString(),
-  },
-]);
-
-const attachments = ref<Attachment[]>([
-  {
-    id: 'att-1',
-    pageId: 'pg-rbac',
-    fileName: 'rbac-precedence-matrix.pdf',
-    fileUrl: '#',
-    fileSize: 245760,
-    uploadedBy: 'Alex Rivera',
-  },
-]);
+const comments = ref<Comment[]>([]);
+const attachments = ref<Attachment[]>([]);
 
 const editorState = useEditorState(
   {
-    title: SAMPLE_TITLE,
-    content: SAMPLE_MARKDOWN,
+    title: '',
+    content: '',
     format: 'markdown',
     codeLang: 'typescript',
   },
@@ -161,16 +135,17 @@ interface TempDraft {
 const DRAFT_STORAGE_PREFIX = 'docforge_temp_draft_';
 
 const savedSnapshot = ref<TempDraft>({
-  title: SAMPLE_TITLE,
-  markdown: SAMPLE_MARKDOWN,
-  html: SAMPLE_HTML,
-  code: SAMPLE_CODE,
+  title: '',
+  markdown: '',
+  html: '',
+  code: '',
   format: 'markdown',
   codeLang: 'typescript',
-  savedAt: new Date().toISOString(),
+  savedAt: '',
 });
 
 function saveTempDraft(id: string): void {
+  if (!id) return;
   try {
     const draft: TempDraft = {
       title: editorState.title.value,
@@ -188,6 +163,7 @@ function saveTempDraft(id: string): void {
 }
 
 function loadTempDraft(id: string): TempDraft | null {
+  if (!id) return null;
   try {
     const raw = localStorage.getItem(`${DRAFT_STORAGE_PREFIX}${id}`);
     return raw ? (JSON.parse(raw) as TempDraft) : null;
@@ -197,6 +173,7 @@ function loadTempDraft(id: string): TempDraft | null {
 }
 
 function clearTempDraft(id: string): void {
+  if (!id) return;
   try {
     localStorage.removeItem(`${DRAFT_STORAGE_PREFIX}${id}`);
   } catch {
@@ -204,19 +181,84 @@ function clearTempDraft(id: string): void {
   }
 }
 
+const flatPages = computed(() => workspace.getFlatPages());
+
+async function fetchRemotePage(id: string): Promise<void> {
+  if (!id) return;
+  try {
+    const headers: Record<string, string> = auth.token
+      ? { Authorization: `Bearer ${auth.token}` }
+      : {};
+    const response = await fetch(`/api/pages/${id}`, { headers });
+    if (!response.ok) return;
+    const data = (await response.json()) as {
+      page?: {
+        title?: string;
+        content?: string;
+        createdBy?: { name?: string } | string;
+        updatedBy?: { name?: string } | string;
+        updatedAt?: string;
+      };
+    };
+    const remote = data.page;
+    if (!remote) return;
+
+    const creator =
+      typeof remote.createdBy === 'string' ? remote.createdBy : remote.createdBy?.name || '';
+    const updater =
+      typeof remote.updatedBy === 'string' ? remote.updatedBy : remote.updatedBy?.name || creator;
+    const remoteTitle = remote.title || 'Untitled Page';
+    const remoteContent = remote.content || '';
+
+    workspace.savePageDocument(id, {
+      title: remoteTitle,
+      markdown: remoteContent,
+      html: sources.html,
+      code: sources.code,
+      format: 'markdown',
+      codeLang: editorState.codeLang.value,
+      createdBy: creator,
+      updatedBy: updater,
+      updatedAt: remote.updatedAt || '',
+    });
+
+    if (!loadTempDraft(id)) {
+      editorState.title.value = remoteTitle;
+      sources.markdown = remoteContent;
+      editorStore.loadPage({
+        id,
+        title: remoteTitle,
+        content: remoteContent,
+        format: 'markdown',
+        codeLang: editorState.codeLang.value,
+        createdBy: creator,
+        updatedBy: updater,
+        updatedAt: remote.updatedAt || '',
+      });
+    }
+  } catch {
+    // Retain local state when offline
+  }
+}
+
 function syncEditorForPage(id: string): void {
-  const nodeTitle =
-    workspace.pageTree.flatMap((n) => [n, ...(n.children || [])]).find((n) => n.id === id)?.title ||
-    SAMPLE_TITLE;
+  const storedDoc = workspace.getPageDocument(id);
+  const nodeTitle = storedDoc?.title || workspace.findPageTitle(id) || 'Untitled Page';
+
+  const baseMarkdown = storedDoc?.markdown ?? '';
+  const baseHtml = storedDoc?.html ?? '';
+  const baseCode = storedDoc?.code ?? '';
+  const baseFormat = storedDoc?.format ?? 'markdown';
+  const baseCodeLang = (storedDoc?.codeLang as CodeLanguage) ?? 'typescript';
 
   savedSnapshot.value = {
     title: nodeTitle,
-    markdown: sources.markdown,
-    html: sources.html,
-    code: sources.code,
-    format: editorState.format.value,
-    codeLang: editorState.codeLang.value,
-    savedAt: new Date().toISOString(),
+    markdown: baseMarkdown,
+    html: baseHtml,
+    code: baseCode,
+    format: baseFormat,
+    codeLang: baseCodeLang,
+    savedAt: storedDoc?.updatedAt || '',
   };
 
   const draft = loadTempDraft(id);
@@ -230,6 +272,11 @@ function syncEditorForPage(id: string): void {
     toast.push('Restored unsaved local draft', 'info');
   } else {
     editorState.title.value = nodeTitle;
+    sources.markdown = baseMarkdown;
+    sources.html = baseHtml;
+    sources.code = baseCode;
+    editorState.setFormat(baseFormat);
+    editorState.setCodeLang(baseCodeLang);
   }
 
   editorStore.loadPage({
@@ -238,9 +285,12 @@ function syncEditorForPage(id: string): void {
     content: activeContent.value,
     format: editorState.format.value,
     codeLang: editorState.codeLang.value,
-    createdBy: editorStore.createdBy || auth.user?.name || 'Alex Rivera',
-    updatedBy: auth.user?.name || editorStore.updatedBy || 'Alex Rivera',
+    createdBy: storedDoc?.createdBy || auth.user?.name || '',
+    updatedBy: storedDoc?.updatedBy || auth.user?.name || '',
+    updatedAt: storedDoc?.updatedAt || '',
   });
+
+  void fetchRemotePage(id);
 }
 
 onMounted(() => {
@@ -277,6 +327,15 @@ function handleCodeLangUpdate(nextLang: CodeLanguage): void {
 
 function handleInsertSnippet(snippet: MarkdownSnippet): void {
   splitPaneRef.value?.insertSnippet(snippet);
+}
+
+function handleLinkPage(target: { id: string; title: string }): void {
+  const url = `/projects/${projectId.value}/products/${productId.value}/pages/${target.id}`;
+  splitPaneRef.value?.insertSnippet({
+    before: `[${target.title}](${url})`,
+    after: '',
+    placeholder: '',
+  });
 }
 
 async function handleCopy(): Promise<void> {
@@ -330,72 +389,148 @@ function cancelEdit(): void {
 }
 
 async function handleUpdate(): Promise<void> {
-  const actorName = auth.user?.name || 'Alex Rivera';
-  await editorStore.persistDraft({
-    content: activeContent.value,
-    format: editorState.format.value,
-    codeLang: editorState.codeLang.value,
-    actorName,
-  });
-  await editorStore.publishPage(actorName);
-  savedSnapshot.value = {
-    title: editorState.title.value,
-    markdown: sources.markdown,
-    html: sources.html,
-    code: sources.code,
-    format: editorState.format.value,
-    codeLang: editorState.codeLang.value,
-    savedAt: new Date().toISOString(),
-  };
-  clearTempDraft(pageId.value);
-  emit('change', {
-    content: activeContent.value,
-    format: editorState.format.value,
-    codeLang: editorState.codeLang.value,
-  });
-  isEditing.value = false;
-  mode.value = 'preview';
-  toast.push('Page updated', 'success');
+  const actorName = auth.user?.name || '';
+  const now = new Date().toISOString();
+
+  try {
+    if (pageId.value) {
+      const response = await fetch(`/api/pages/${pageId.value}`, {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(auth.token ? { Authorization: `Bearer ${auth.token}` } : {}),
+        },
+        body: JSON.stringify({
+          title: editorState.title.value,
+          content: activeContent.value,
+        }),
+      });
+      if (!response.ok) {
+        const data = (await response.json().catch(() => ({}))) as { message?: string };
+        toast.push(data.message || 'Failed to save page to backend', 'error');
+        return;
+      }
+    }
+
+    await editorStore.persistDraft({
+      content: activeContent.value,
+      format: editorState.format.value,
+      codeLang: editorState.codeLang.value,
+      actorName,
+    });
+    await editorStore.publishPage(actorName);
+    workspace.savePageDocument(pageId.value, {
+      title: editorState.title.value,
+      markdown: sources.markdown,
+      html: sources.html,
+      code: sources.code,
+      format: editorState.format.value,
+      codeLang: editorState.codeLang.value,
+      createdBy: editorStore.createdBy,
+      updatedBy: actorName,
+      updatedAt: now,
+    });
+    savedSnapshot.value = {
+      title: editorState.title.value,
+      markdown: sources.markdown,
+      html: sources.html,
+      code: sources.code,
+      format: editorState.format.value,
+      codeLang: editorState.codeLang.value,
+      savedAt: now,
+    };
+    clearTempDraft(pageId.value);
+    emit('change', {
+      content: activeContent.value,
+      format: editorState.format.value,
+      codeLang: editorState.codeLang.value,
+    });
+    isEditing.value = false;
+    mode.value = 'preview';
+    toast.push('Page updated', 'success');
+  } catch {
+    toast.push('Unable to reach backend — local draft kept safely', 'error');
+  }
 }
 
 function handleSelectPage(targetId: string): void {
   void router.push(`/projects/${projectId.value}/products/${productId.value}/pages/${targetId}`);
 }
 
-function handleCreatePage(): void {
-  const created = workspace.createPage({ title: 'Untitled Page', spaceId: 'spc-arch' });
-  sources.markdown = `# ${created.title}\n\n`;
-  editorState.updateContent(sources.markdown);
-  isEditing.value = true;
-  mode.value = 'markdown';
-  toast.push(`Created "${created.title}"`, 'success');
-  handleSelectPage(created.id);
+async function handleCreatePage(parentId?: string): Promise<void> {
+  const actorName = auth.user?.name || '';
+  const count = flatPages.value.length + 1;
+  try {
+    const created = await workspace.createPage({
+      title: parentId ? `Sub-page ${count}` : `Untitled Page ${count}`,
+      parentId: parentId || null,
+      createdBy: actorName,
+    });
+    isEditing.value = true;
+    mode.value = 'markdown';
+    toast.push(`Created "${created.title}"`, 'success');
+    handleSelectPage(created.id);
+  } catch (err) {
+    toast.push(err instanceof Error ? err.message : 'Failed to create page', 'error');
+  }
 }
 
-function confirmDeletePage(): void {
+async function confirmDeletePage(): Promise<void> {
   if (!pendingDeletePageId.value) return;
-  workspace.deletePage(pendingDeletePageId.value);
-  toast.push('Page removed from tree', 'info');
-  pendingDeletePageId.value = null;
+  try {
+    await workspace.deletePage(pendingDeletePageId.value);
+    toast.push('Page deleted', 'info');
+  } catch (err) {
+    toast.push(err instanceof Error ? err.message : 'Failed to delete page', 'error');
+  } finally {
+    pendingDeletePageId.value = null;
+  }
 }
 
-function handleCreateComment(payload: { body: string; parentId?: string | null }): void {
-  comments.value = [
-    ...comments.value,
-    {
-      id: `cmt-${Date.now()}`,
-      page: pageId.value,
-      space: 'spc-arch',
-      parentComment: payload.parentId ?? null,
-      body: payload.body,
-      createdBy: auth.user?.name || 'Alex Rivera',
-      createdAt: new Date().toISOString(),
-    },
-  ];
+async function handleCreateComment(payload: { body: string; parentId?: string | null }): Promise<void> {
+  try {
+    const response = await fetch(`/api/pages/${pageId.value}/comments`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(auth.token ? { Authorization: `Bearer ${auth.token}` } : {}),
+      },
+      body: JSON.stringify({
+        body: payload.body,
+        parentCommentId: payload.parentId ?? undefined,
+      }),
+    });
+    const data = (await response.json().catch(() => ({}))) as {
+      comment?: Comment & { _id?: string };
+      message?: string;
+    };
+    if (!response.ok || !data.comment) {
+      toast.push(data.message || 'Failed to add comment', 'error');
+      return;
+    }
+    comments.value = [
+      ...comments.value,
+      { ...data.comment, id: data.comment.id || String(data.comment._id || '') },
+    ];
+  } catch {
+    toast.push('Unable to reach backend', 'error');
+  }
 }
 
-function handleDeleteComment(commentId: string): void {
-  comments.value = comments.value.filter((c) => c.id !== commentId);
+async function handleDeleteComment(commentId: string): Promise<void> {
+  try {
+    const response = await fetch(`/api/comments/${commentId}`, {
+      method: 'DELETE',
+      headers: auth.token ? { Authorization: `Bearer ${auth.token}` } : {},
+    });
+    if (!response.ok) {
+      toast.push('Failed to delete comment', 'error');
+      return;
+    }
+    comments.value = comments.value.filter((c) => c.id !== commentId);
+  } catch {
+    toast.push('Unable to reach backend', 'error');
+  }
 }
 
 function handleUploadAttachments(files: File[]): void {
@@ -405,7 +540,7 @@ function handleUploadAttachments(files: File[]): void {
     fileName: file.name,
     fileUrl: '#',
     fileSize: file.size,
-    uploadedBy: auth.user?.name || 'Alex Rivera',
+    uploadedBy: auth.user?.name || '',
   }));
   attachments.value = [...attachments.value, ...added];
   toast.push(`Attached ${added.length} file(s)`, 'success');
@@ -474,7 +609,7 @@ useKeyboardShortcuts({
         :comment-count="comments.length"
         :attachment-count="attachments.length"
         @update:title="
-          (val) => {
+          (val: string) => {
             editorState.title.value = val;
             saveTempDraft(pageId);
           }
@@ -485,7 +620,8 @@ useKeyboardShortcuts({
         @start-edit="startEdit"
         @cancel-edit="cancelEdit"
         @update="handleUpdate"
-        @add-page="handleCreatePage"
+        @add-page="handleCreatePage()"
+        @add-subpage="handleCreatePage(pageId)"
       />
 
       <div v-if="isEditing" class="editor-shell__bar">
@@ -501,7 +637,9 @@ useKeyboardShortcuts({
       <MarkdownToolbar
         v-if="isEditing && mode === 'markdown'"
         :disabled="!canEdit"
+        :pages="flatPages"
         @insert="handleInsertSnippet"
+        @link-page="handleLinkPage"
         @copy="handleCopy"
         @export-md="handleExportMd"
         @export-html="handleExportHtml"

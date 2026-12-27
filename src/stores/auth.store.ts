@@ -29,41 +29,51 @@ export const useAuthStore = defineStore('auth', () => {
   }
 
   async function login({ email, password }: LoginPayload): Promise<User> {
-    try {
-      const response = await fetch('/api/auth/login', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, password }),
-      });
+    const response = await fetch('/api/auth/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email, password }),
+    });
 
-      if (response.ok) {
-        const data = (await response.json()) as AuthResponse;
-        const nextUser = data.user || data.data?.user;
-        const nextToken = data.tokens?.accessToken || data.accessToken || '';
-        if (nextUser && nextToken) {
-          persistSession(nextUser, nextToken);
-          return nextUser;
-        }
-      }
-    } catch {
-      // Fallback to local demo session if backend is offline
+    const data = (await response.json().catch(() => ({}))) as AuthResponse & { message?: string };
+    if (!response.ok) {
+      throw new Error(data.message || 'Invalid credentials');
     }
 
-    const derivedRole: GlobalRole = email.toLowerCase().includes('super')
-      ? 'SUPER_ADMIN'
-      : email.toLowerCase().includes('admin')
-        ? 'ADMIN'
-        : 'MEMBER';
+    const nextUser = data.user || data.data?.user;
+    const nextToken = data.tokens?.accessToken || data.accessToken || '';
+    if (!nextUser || !nextToken) {
+      throw new Error('Authentication response missing user or token');
+    }
 
-    const demoUser: User = {
-      id: 'usr-1',
-      name: email.split('@')[0] || 'Alex Rivera',
-      email,
-      role: derivedRole,
-      groupIds: ['grp-engineering'],
-    };
-    persistSession(demoUser, 'demo-session-token');
-    return demoUser;
+    persistSession(nextUser, nextToken);
+    return nextUser;
+  }
+
+  async function bootstrapSuperAdmin(payload: {
+    name: string;
+    email: string;
+    password: string;
+  }): Promise<User> {
+    const response = await fetch('/api/auth/bootstrap-super-admin', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+
+    const data = (await response.json().catch(() => ({}))) as AuthResponse & { message?: string };
+    if (!response.ok) {
+      throw new Error(data.message || 'Unable to create Super Admin');
+    }
+
+    const nextUser = data.user || data.data?.user;
+    const nextToken = data.tokens?.accessToken || data.accessToken || '';
+    if (!nextUser || !nextToken) {
+      throw new Error('Authentication response missing user or token');
+    }
+
+    persistSession(nextUser, nextToken);
+    return nextUser;
   }
 
   function logout(): void {
@@ -103,6 +113,7 @@ export const useAuthStore = defineStore('auth', () => {
     token,
     isAuthenticated,
     login,
+    bootstrapSuperAdmin,
     logout,
     refreshToken,
     hasRole,

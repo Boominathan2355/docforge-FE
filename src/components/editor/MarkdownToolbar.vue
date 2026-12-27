@@ -5,21 +5,35 @@ export interface MarkdownSnippet {
   placeholder?: string;
 }
 
-withDefaults(
+const props = withDefaults(
   defineProps<{
     disabled?: boolean;
+    pages?: ReadonlyArray<{ id: string; title: string; depth?: number }>;
   }>(),
   {
     disabled: false,
+    pages: () => [],
   },
 );
 
 const emit = defineEmits<{
   (e: 'insert', snippet: MarkdownSnippet): void;
+  (e: 'link-page', target: { id: string; title: string }): void;
   (e: 'copy'): void;
   (e: 'export-md'): void;
   (e: 'export-html'): void;
 }>();
+
+function handleLinkPageSelect(event: Event): void {
+  const select = event.target as HTMLSelectElement;
+  const pageId = select.value;
+  if (!pageId) return;
+  const page = props.pages.find((p) => p.id === pageId);
+  if (page) {
+    emit('link-page', { id: page.id, title: page.title });
+  }
+  select.value = '';
+}
 
 const SNIPPETS: ReadonlyArray<{ label: string; title: string; snippet: MarkdownSnippet }> = [
   { label: 'B', title: 'Bold (Mod+B)', snippet: { before: '**', after: '**', placeholder: 'bold text' } },
@@ -55,6 +69,19 @@ const SNIPPETS: ReadonlyArray<{ label: string; title: string; snippet: MarkdownS
       >
         {{ item.label }}
       </button>
+
+      <select
+        v-if="pages.length > 0"
+        class="field-select md-toolbar__link-select"
+        aria-label="Link to page"
+        :disabled="disabled"
+        @change="handleLinkPageSelect"
+      >
+        <option value="">↔ Link Page…</option>
+        <option v-for="p in pages" :key="p.id" :value="p.id">
+          {{ '— '.repeat(p.depth || 0) }}{{ p.title }}
+        </option>
+      </select>
     </div>
 
     <div class="md-toolbar__group">
@@ -88,5 +115,11 @@ const SNIPPETS: ReadonlyArray<{ label: string; title: string; snippet: MarkdownS
   align-items: center;
   flex-wrap: wrap;
   gap: 4px;
+}
+
+.md-toolbar__link-select {
+  width: auto;
+  padding: 3px 8px;
+  font-size: 12px;
 }
 </style>

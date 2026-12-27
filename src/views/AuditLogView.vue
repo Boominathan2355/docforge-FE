@@ -1,37 +1,15 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed, onMounted, ref } from 'vue';
 import AppLayout from '@/layouts/AppLayout.vue';
 import DataTable from '@/components/common/DataTable.vue';
+import { useAuthStore } from '@/stores/auth.store';
 import type { AuditLog, TableColumn } from '@/types';
 
 type AuditRow = AuditLog & Record<string, unknown>;
 
+const auth = useAuthStore();
 const filterQuery = ref<string>('');
-
-const logs = ref<AuditRow[]>([
-  {
-    id: 'aud-1',
-    actorId: 'usr-1',
-    action: 'PERMISSION_GRANT_CREATED',
-    resourceType: 'space',
-    resourceId: 'spc-arch',
-    before: null,
-    after: { role: 'EDITOR', effect: 'allow' },
-    ip: '10.24.1.18',
-    timestamp: new Date().toISOString(),
-  },
-  {
-    id: 'aud-2',
-    actorId: 'usr-2',
-    action: 'PAGE_PUBLISHED',
-    resourceType: 'page',
-    resourceId: 'pg-rbac',
-    before: { version: 3 },
-    after: { version: 4 },
-    ip: '10.24.1.42',
-    timestamp: new Date().toISOString(),
-  },
-]);
+const logs = ref<AuditRow[]>([]);
 
 const columns: TableColumn<AuditRow>[] = [
   { key: 'timestamp', label: 'Timestamp', sortable: true },
@@ -40,6 +18,25 @@ const columns: TableColumn<AuditRow>[] = [
   { key: 'resourceType', label: 'Resource' },
   { key: 'resourceId', label: 'Target ID' },
 ];
+
+async function loadAuditLogs(): Promise<void> {
+  try {
+    const response = await fetch('/api/admin/audit-logs', {
+      headers: auth.token ? { Authorization: `Bearer ${auth.token}` } : {},
+    });
+    if (!response.ok) return;
+    const data = (await response.json()) as { logs?: Array<AuditRow & { _id?: string }> };
+    if (Array.isArray(data.logs)) {
+      logs.value = data.logs.map((item) => ({ ...item, id: item.id || String(item._id || '') }));
+    }
+  } catch {
+    // Keep empty list when API is unavailable
+  }
+}
+
+onMounted(() => {
+  void loadAuditLogs();
+});
 
 const filteredLogs = computed<AuditRow[]>(() => {
   const q = filterQuery.value.trim().toLowerCase();

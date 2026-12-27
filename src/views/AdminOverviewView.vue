@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { onMounted } from 'vue';
 import AppLayout from '@/layouts/AppLayout.vue';
 import RoleBadge from '@/components/shell/RoleBadge.vue';
 import { useAuthStore } from '@/stores/auth.store';
@@ -6,6 +7,12 @@ import { useWorkspaceStore } from '@/stores/workspace.store';
 
 const auth = useAuthStore();
 const workspace = useWorkspaceStore();
+
+onMounted(() => {
+  void workspace.loadProjects();
+  void workspace.loadProducts();
+  void workspace.loadSpaces();
+});
 </script>
 
 <template>

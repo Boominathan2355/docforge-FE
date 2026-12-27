@@ -18,7 +18,7 @@ const props = withDefaults(
 
 const emit = defineEmits<{
   (e: 'select', pageId: string): void;
-  (e: 'create'): void;
+  (e: 'create', parentId?: string): void;
   (e: 'delete', pageId: string): void;
 }>();
 
@@ -37,7 +37,7 @@ function toggleCollapse(nodeId: string): void {
         v-if="canEdit"
         type="button"
         class="symbol-btn"
-        title="Create new page"
+        title="Create new root page"
         @click="emit('create')"
       >
         + New
@@ -69,6 +69,17 @@ function toggleCollapse(nodeId: string): void {
           <button
             v-if="canEdit"
             type="button"
+            class="page-tree__subadd"
+            title="Add sub-page"
+            aria-label="Add sub-page"
+            @click.stop="emit('create', node.id)"
+          >
+            +
+          </button>
+
+          <button
+            v-if="canEdit"
+            type="button"
             class="page-tree__delete"
             title="Delete page"
             aria-label="Delete page"
@@ -85,6 +96,7 @@ function toggleCollapse(nodeId: string): void {
           :can-edit="canEdit"
           :depth="depth + 1"
           @select="emit('select', $event)"
+          @create="emit('create', $event)"
           @delete="emit('delete', $event)"
         />
       </li>
@@ -175,6 +187,7 @@ function toggleCollapse(nodeId: string): void {
   font-weight: 600;
 }
 
+.page-tree__subadd,
 .page-tree__delete {
   opacity: 0;
   border: none;
@@ -185,7 +198,10 @@ function toggleCollapse(nodeId: string): void {
   padding: 2px 4px;
 }
 
-.page-tree__row:hover .page-tree__delete {
+.page-tree__row:hover .page-tree__subadd,
+.page-tree__row:hover .page-tree__delete,
+.page-tree__subadd:focus-visible,
+.page-tree__delete:focus-visible {
   opacity: 1;
 }
 </style>

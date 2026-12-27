@@ -22,8 +22,8 @@ const props = withDefaults(
     canEdit: true,
     canManage: false,
     isEditing: false,
-    createdBy: 'Alex Rivera',
-    updatedBy: 'Alex Rivera',
+    createdBy: '',
+    updatedBy: '',
     updatedAt: '',
     commentCount: 0,
     attachmentCount: 0,
@@ -39,6 +39,7 @@ const emit = defineEmits<{
   (e: 'cancel-edit'): void;
   (e: 'update'): void;
   (e: 'add-page'): void;
+  (e: 'add-subpage'): void;
 }>();
 
 const formattedUpdatedAt = computed<string>(() => {
@@ -102,6 +103,14 @@ function handleTitleInput(event: Event): void {
         @click="emit('add-page')"
       >
         + Add
+      </button>
+      <button
+        v-if="canEdit"
+        type="button"
+        class="btn btn--sm"
+        @click="emit('add-subpage')"
+      >
+        + Sub-page
       </button>
       <button
         v-if="canEdit && !isEditing"

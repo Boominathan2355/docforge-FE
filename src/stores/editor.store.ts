@@ -14,18 +14,18 @@ const DEFAULT_TITLE = 'Untitled Document';
 const DEFAULT_CONTENT = '';
 
 export const useEditorStore = defineStore('editor', () => {
-  const pageId = ref<string>('pg-rbac');
+  const pageId = ref<string>('');
   const title = ref<string>(DEFAULT_TITLE);
   const content = ref<string>(DEFAULT_CONTENT);
   const format = ref<ContentFormat>('markdown');
   const codeLang = ref<CodeLanguage>('typescript');
   const saveState = ref<SaveState>('saved');
   const dirty = ref<boolean>(false);
-  const lastSavedAt = ref<string>(new Date().toISOString());
-  const createdBy = ref<string>('Alex Rivera');
-  const updatedBy = ref<string>('Alex Rivera');
-  const createdAt = ref<string>(new Date().toISOString());
-  const updatedAt = ref<string>(new Date().toISOString());
+  const lastSavedAt = ref<string>('');
+  const createdBy = ref<string>('');
+  const updatedBy = ref<string>('');
+  const createdAt = ref<string>('');
+  const updatedAt = ref<string>('');
 
   const stats = computed<DocumentStats>(() => computeDocumentStats(content.value));
   const wordCount = computed<number>(() => stats.value.words);
@@ -33,15 +33,15 @@ export const useEditorStore = defineStore('editor', () => {
   const isDirty = computed<boolean>(() => dirty.value);
 
   function loadPage(page: Partial<Page> = {}): void {
-    pageId.value = page.id || 'pg-rbac';
+    pageId.value = page.id || '';
     title.value = page.title || DEFAULT_TITLE;
     content.value = page.content ?? DEFAULT_CONTENT;
     format.value = page.format || 'markdown';
     codeLang.value = page.codeLang || 'typescript';
-    createdBy.value = page.createdBy || 'Alex Rivera';
-    updatedBy.value = page.updatedBy || page.createdBy || 'Alex Rivera';
-    createdAt.value = page.createdAt || createdAt.value;
-    updatedAt.value = page.updatedAt || updatedAt.value;
+    createdBy.value = page.createdBy || '';
+    updatedBy.value = page.updatedBy || page.createdBy || '';
+    createdAt.value = page.createdAt || '';
+    updatedAt.value = page.updatedAt || '';
     dirty.value = false;
     saveState.value = 'saved';
   }

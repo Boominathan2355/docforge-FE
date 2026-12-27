@@ -23,36 +23,58 @@ export const usePermissionsStore = defineStore('permissions', () => {
     initialGrants: PermissionGrant[] = [],
   ): PermissionGrant[] {
     if (!grantsByResource[resourceId]) {
-      const auth = useAuthStore();
-      grantsByResource[resourceId] = initialGrants.length
-        ? [...initialGrants]
-        : [
-            {
-              id: 'gr-1',
-              subjectType: 'user',
-              subjectId: auth.user?.id || 'usr-1',
-              resourceType: 'page',
-              resourceId,
-              role: 'EDITOR',
-              effect: 'allow',
-            },
-          ];
+      grantsByResource[resourceId] = initialGrants.length ? [...initialGrants] : [];
     }
     return grantsByResource[resourceId];
   }
 
-  function addGrant(resourceId: string, grant: NewPermissionGrant): PermissionGrant {
-    const list = grantsByResource[resourceId] || (grantsByResource[resourceId] = []);
-    const created: PermissionGrant = {
-      id: `gr-${Date.now()}`,
-      resourceId,
-      ...grant,
+  async function addGrant(
+    resourceId: string,
+    grant: NewPermissionGrant,
+  ): Promise<PermissionGrant> {
+    const auth = useAuthStore();
+    const response = await fetch('/api/admin/grants', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(auth.token ? { Authorization: `Bearer ${auth.token}` } : {}),
+      },
+      body: JSON.stringify({
+        subjectType: grant.subjectType,
+        subjectId: grant.subjectId,
+        resourceType: grant.resourceType,
+        resourceId,
+        role: grant.role.toLowerCase(),
+        effect: grant.effect,
+      }),
+    });
+    const data = (await response.json().catch(() => ({}))) as {
+      grant?: PermissionGrant & { _id?: string };
+      message?: string;
     };
+    if (!response.ok || !data.grant) {
+      throw new Error(data.message || 'Failed to add permission grant');
+    }
+
+    const created: PermissionGrant = {
+      ...data.grant,
+      id: data.grant.id || String(data.grant._id || ''),
+    };
+    const list = grantsByResource[resourceId] || (grantsByResource[resourceId] = []);
     list.push(created);
     return created;
   }
 
-  function removeGrant(resourceId: string, grantId: string): void {
+  async function removeGrant(resourceId: string, grantId: string): Promise<void> {
+    const auth = useAuthStore();
+    const response = await fetch(`/api/admin/grants/${grantId}`, {
+      method: 'DELETE',
+      headers: auth.token ? { Authorization: `Bearer ${auth.token}` } : {},
+    });
+    if (!response.ok) {
+      const data = (await response.json().catch(() => ({}))) as { message?: string };
+      throw new Error(data.message || 'Failed to revoke permission grant');
+    }
     const list = grantsByResource[resourceId];
     if (!list) return;
     grantsByResource[resourceId] = list.filter((g) => g.id !== grantId);
