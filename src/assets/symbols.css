@@ -1,0 +1,47 @@
+.symbol-glyph {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 14px;
+  font-weight: 600;
+  color: var(--muted-text);
+  user-select: none;
+}
+
+.symbol-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--ink-color);
+  border-radius: var(--radius-sm);
+  padding: 4px 8px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.symbol-btn:hover:not(:disabled) {
+  background: var(--surface-subtle);
+  border-color: var(--border-color);
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--border-color);
+  color: var(--ink-color);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.chip--accent {
+  background: var(--accent-soft);
+  border-color: var(--accent-soft-strong);
+  color: var(--accent-color-strong);
+}

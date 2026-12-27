@@ -1,15 +1,25 @@
-import { createRouter, createWebHistory, RouteRecordRaw } from 'vue-router';
-import AppLayout from '../components/layout/AppLayout.vue';
-import HomeView from '../views/Home.vue';
-import LoginView from '../views/LoginView.vue';
-import PageEditorView from '../views/PageEditor.vue';
-import SignupView from '../views/SignupView.vue';
-import SpaceView from '../views/SpaceView.vue';
-import SettingsView from '../views/SettingsView.vue';
-import AccountView from '../views/AccountView.vue';
-import { useAuthStore } from '../stores/auth';
+import { createRouter, createWebHistory, type RouteRecordRaw } from 'vue-router';
+import type { GlobalRole } from '@/types';
+import { useAuthStore } from '@/stores/auth.store';
+import LoginView from '@/views/LoginView.vue';
+import DashboardView from '@/views/DashboardView.vue';
+import ProjectView from '@/views/ProjectView.vue';
+import ProductView from '@/views/ProductView.vue';
+import PageEditorView from '@/views/PageEditorView.vue';
+import AdminOverviewView from '@/views/AdminOverviewView.vue';
+import UsersView from '@/views/UsersView.vue';
+import AuditLogView from '@/views/AuditLogView.vue';
+import NotFoundView from '@/views/NotFoundView.vue';
 
-const routes: Array<RouteRecordRaw> = [
+declare module 'vue-router' {
+  interface RouteMeta {
+    public?: boolean;
+    role?: GlobalRole;
+  }
+}
+
+const routes: RouteRecordRaw[] = [
+  { path: '/', redirect: '/dashboard' },
   {
     path: '/login',
     name: 'login',
@@ -17,46 +27,48 @@ const routes: Array<RouteRecordRaw> = [
     meta: { public: true },
   },
   {
-    path: '/signup',
-    name: 'signup',
-    component: SignupView,
-    meta: { public: true },
+    path: '/dashboard',
+    name: 'dashboard',
+    component: DashboardView,
   },
   {
-    path: '/',
-    component: AppLayout,
-    meta: { requiresAuth: true },
-    children: [
-      {
-        path: '',
-        redirect: '/spaces',
-      },
-      {
-        path: 'spaces',
-        name: 'spaces',
-        component: HomeView, // Assuming Home lists spaces
-      },
-      {
-        path: 'settings',
-        name: 'settings',
-        component: SettingsView,
-      },
-      {
-        path: 'account',
-        name: 'account',
-        component: AccountView,
-      },
-      {
-        path: 'space/:spaceId',
-        name: 'space',
-        component: SpaceView,
-      },
-      {
-        path: 'space/:spaceId/page/:pageId',
-        name: 'page',
-        component: PageEditorView, // Keep component but rename route route
-      },
-    ],
+    path: '/projects/:projectId',
+    name: 'project',
+    component: ProjectView,
+  },
+  {
+    path: '/projects/:projectId/products/:productId',
+    name: 'product',
+    component: ProductView,
+  },
+  {
+    path: '/projects/:projectId/products/:productId/pages/:pageId',
+    name: 'page-editor',
+    component: PageEditorView,
+  },
+  {
+    path: '/admin',
+    name: 'admin-overview',
+    component: AdminOverviewView,
+    meta: { role: 'SUPER_ADMIN' },
+  },
+  {
+    path: '/admin/users',
+    name: 'admin-users',
+    component: UsersView,
+    meta: { role: 'SUPER_ADMIN' },
+  },
+  {
+    path: '/admin/audit',
+    name: 'admin-audit',
+    component: AuditLogView,
+    meta: { role: 'SUPER_ADMIN' },
+  },
+  {
+    path: '/:pathMatch(.*)*',
+    name: 'not-found',
+    component: NotFoundView,
+    meta: { public: true },
   },
 ];
 
@@ -65,25 +77,19 @@ const router = createRouter({
   routes,
 });
 
-router.beforeEach(async (to) => {
-  const authStore = useAuthStore();
+router.beforeEach((to) => {
+  const auth = useAuthStore();
 
-  if (!authStore.isBootstrapped) {
-    await authStore.bootstrap();
+  if (!to.meta.public && !auth.isAuthenticated) {
+    return { name: 'login', query: { redirect: to.fullPath } };
   }
 
-  const isPublicRoute = Boolean(to.meta.public);
-  if (!isPublicRoute && !authStore.isAuthenticated) {
-    return {
-      name: 'login',
-      query: {
-        redirect: to.fullPath,
-      },
-    };
+  if (to.name === 'login' && auth.isAuthenticated) {
+    return { name: 'dashboard' };
   }
 
-  if (isPublicRoute && authStore.isAuthenticated) {
-    return { name: 'spaces' };
+  if (to.meta.role && auth.role !== to.meta.role) {
+    return { name: 'dashboard' };
   }
 
   return true;

@@ -1,54 +1,130 @@
-<template>
-  <ul class="space-y-3">
-    <li
-      v-for="comment in comments"
-      :key="comment._id"
-      class="rounded-xl border border-[var(--border-color)] bg-white p-3"
-    >
-      <div class="mb-2 flex items-center justify-between gap-2">
-        <p class="text-sm font-semibold text-[var(--ink-color)]">{{ comment.createdBy?.name || 'Unknown' }}</p>
-        <p class="text-xs text-[var(--muted-text)]">{{ formatDate(comment.createdAt) }}</p>
-      </div>
-
-      <p class="whitespace-pre-wrap text-sm text-[var(--ink-color)]" :class="comment.isDeleted ? 'italic text-[var(--muted-text)]' : ''">
-        {{ comment.body }}
-      </p>
-
-      <div class="mt-2">
-        <button
-          type="button"
-          class="text-xs font-semibold text-[var(--accent-color-strong)] hover:underline"
-          @click="emit('reply', comment._id)"
-        >
-          Reply
-        </button>
-      </div>
-
-      <div v-if="comment.replies.length" class="mt-3 border-l border-[var(--border-color)] pl-3">
-        <CommentThread :comments="comment.replies" @reply="emit('reply', $event)" />
-      </div>
-    </li>
-  </ul>
-</template>
-
 <script setup lang="ts">
-import type { CommentNode } from '../../types/models';
+import { ref } from 'vue';
+import type { Comment } from '@/types';
+import CommentComposer from './CommentComposer.vue';
 
-defineOptions({
-  name: 'CommentThread',
-});
-
-interface Props {
-  comments: CommentNode[];
-}
-
-defineProps<Props>();
-
-const emit = defineEmits<{
-  (event: 'reply', parentCommentId: string): void;
+const props = defineProps<{
+  comment: Comment;
+  replies: Comment[];
+  canDelete?: boolean;
 }>();
 
-const formatDate = (value: string): string => {
-  return new Date(value).toLocaleString();
-};
+const emit = defineEmits<{
+  (e: 'reply', payload: { parentId: string; body: string }): void;
+  (e: 'delete', commentId: string): void;
+}>();
+
+const replying = ref<boolean>(false);
+
+function handleReply(body: string): void {
+  replying.value = false;
+  emit('reply', { parentId: props.comment.id, body });
+}
 </script>
+
+<template>
+  <div class="comment-thread card">
+    <div class="comment-thread__head">
+      <span class="comment-thread__author">{{ comment.createdBy }}</span>
+      <span class="comment-thread__time">
+        {{ comment.createdAt ? new Date(comment.createdAt).toLocaleDateString() : 'Just now' }}
+      </span>
+    </div>
+    <p class="comment-thread__body">{{ comment.body }}</p>
+    <div class="comment-thread__actions">
+      <button type="button" class="symbol-btn" @click="replying = !replying">
+        {{ replying ? 'Cancel' : 'Reply' }}
+      </button>
+      <button
+        v-if="canDelete"
+        type="button"
+        class="symbol-btn"
+        @click="emit('delete', comment.id)"
+      >
+        Delete
+      </button>
+    </div>
+
+    <div v-if="replying" class="comment-thread__composer">
+      <CommentComposer
+        placeholder="Write a reply..."
+        submit-label="Reply"
+        @submit="handleReply"
+      />
+    </div>
+
+    <div v-if="replies.length > 0" class="comment-thread__replies">
+      <div v-for="reply in replies" :key="reply.id" class="comment-thread__reply">
+        <div class="comment-thread__head">
+          <span class="comment-thread__author">{{ reply.createdBy }}</span>
+          <button
+            v-if="canDelete"
+            type="button"
+            class="symbol-btn"
+            aria-label="Delete reply"
+            @click="emit('delete', reply.id)"
+          >
+            ×
+          </button>
+        </div>
+        <p class="comment-thread__body">{{ reply.body }}</p>
+      </div>
+    </div>
+  </div>
+</template>
+
+<style scoped>
+.comment-thread {
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.comment-thread__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.comment-thread__author {
+  font-size: 12.5px;
+  font-weight: 700;
+}
+
+.comment-thread__time {
+  font-size: 11px;
+  color: var(--muted-text);
+}
+
+.comment-thread__body {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.comment-thread__actions {
+  display: flex;
+  gap: 6px;
+}
+
+.comment-thread__composer {
+  margin-top: 4px;
+}
+
+.comment-thread__replies {
+  margin-top: 6px;
+  padding-left: 12px;
+  border-left: 2px solid var(--border-color);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.comment-thread__reply {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+</style>
