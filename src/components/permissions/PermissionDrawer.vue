@@ -56,16 +56,20 @@ async function refreshDrawerData(): Promise<void> {
 
   if (auth.role === 'SUPER_ADMIN' && userOptions.value.length === 0) {
     try {
-      const data = await apiFetch<{ users?: Array<GrantUserOption & { _id?: string }> }>(
+      const data = await apiFetch<{
+        users?: Array<GrantUserOption & { _id?: string; role?: string }>;
+      }>(
         '/api/admin/users',
         { silentAuthRedirect: true },
       );
       if (Array.isArray(data.users)) {
-        userOptions.value = data.users.map((u) => ({
-          id: u.id || String(u._id || ''),
-          username: u.username,
-          name: u.name,
-        }));
+        userOptions.value = data.users
+          .filter((u) => String(u.role || '').toUpperCase() !== 'SUPER_ADMIN')
+          .map((u) => ({
+            id: u.id || String(u._id || ''),
+            username: u.username,
+            name: u.name,
+          }));
       }
     } catch {
       // Fallback to manual subject ID input

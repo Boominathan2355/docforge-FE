@@ -53,6 +53,10 @@ onMounted(() => {
           <strong>Users &amp; Roles</strong>
           <span>Manage global roles and group memberships ›</span>
         </RouterLink>
+        <RouterLink to="/admin/permissions" class="admin-overview__link card">
+          <strong>Permissions</strong>
+          <span>Update Viewer, Editor, and Admin access across all resources ›</span>
+        </RouterLink>
         <RouterLink to="/admin/audit" class="admin-overview__link card">
           <strong>Audit Log</strong>
           <span>Inspect before/after snapshots of governance mutations ›</span>

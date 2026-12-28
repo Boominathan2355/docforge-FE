@@ -660,9 +660,15 @@ useKeyboardShortcuts({
     :show-tree="true"
     :breadcrumbs="[
       { label: 'DocForge', to: '/dashboard' },
-      { label: projectId, to: `/projects/${projectId}` },
-      { label: productId, to: `/projects/${projectId}/products/${productId}` },
-      { label: editorState.title.value || pageId },
+      {
+        label: workspace.projects.find((p) => p.id === projectId)?.name || 'Project',
+        to: `/projects/${projectId}`,
+      },
+      {
+        label: workspace.products.find((p) => p.id === productId)?.name || 'Product',
+        to: `/projects/${projectId}/products/${productId}`,
+      },
+      { label: editorState.title.value || 'Document' },
     ]"
   >
     <template #tree>

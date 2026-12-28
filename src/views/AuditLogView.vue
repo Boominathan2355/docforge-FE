@@ -2,11 +2,20 @@
 import { computed, onMounted, ref } from 'vue';
 import AppLayout from '@/layouts/AppLayout.vue';
 import DataTable from '@/components/common/DataTable.vue';
+import RoleBadge from '@/components/shell/RoleBadge.vue';
 import { useToast } from '@/composables/useToast';
 import { apiFetch } from '@/utils/api-client';
-import type { AuditLog, TableColumn } from '@/types';
+import type { AuditLog, GlobalRole, TableColumn } from '@/types';
 
 type AuditRow = AuditLog & Record<string, unknown>;
+
+interface PopulatedActor {
+  _id?: string;
+  name?: string;
+  username?: string;
+  email?: string;
+  role?: GlobalRole;
+}
 
 const toast = useToast();
 const filterQuery = ref<string>('');
@@ -19,6 +28,19 @@ const columns: TableColumn<AuditRow>[] = [
   { key: 'resourceType', label: 'Resource' },
   { key: 'resourceId', label: 'Target ID' },
 ];
+
+function formatActorName(actor: unknown): string {
+  if (!actor) return 'System';
+  if (typeof actor === 'string') return actor;
+  const obj = actor as PopulatedActor;
+  return obj.name || obj.username || obj.email || obj._id || 'System';
+}
+
+function extractActorRole(actor: unknown): GlobalRole | null {
+  if (!actor || typeof actor !== 'object') return null;
+  const role = (actor as PopulatedActor).role;
+  return role || null;
+}
 
 async function loadAuditLogs(): Promise<void> {
   try {
@@ -40,9 +62,10 @@ const filteredLogs = computed<AuditRow[]>(() => {
   if (!q) return logs.value;
   return logs.value.filter(
     (item) =>
-      item.action.toLowerCase().includes(q) ||
-      item.actorId.toLowerCase().includes(q) ||
-      item.resourceId.toLowerCase().includes(q),
+      String(item.action || '').toLowerCase().includes(q) ||
+      formatActorName(item.actorId).toLowerCase().includes(q) ||
+      String(item.resourceType || '').toLowerCase().includes(q) ||
+      String(item.resourceId || '').toLowerCase().includes(q),
   );
 });
 </script>
@@ -62,7 +85,7 @@ const filteredLogs = computed<AuditRow[]>(() => {
           v-model="filterQuery"
           type="search"
           class="field-input audit-view__search"
-          placeholder="Filter by action, actor, or target ID..."
+          placeholder="Filter by action, actor, resource, or target ID..."
         />
       </header>
 
@@ -72,6 +95,12 @@ const filteredLogs = computed<AuditRow[]>(() => {
         </template>
         <template #cell-action="{ row }">
           <span class="chip chip--accent">{{ row.action }}</span>
+        </template>
+        <template #cell-actorId="{ row }">
+          <div class="audit-view__actor">
+            <strong>{{ formatActorName(row.actorId) }}</strong>
+            <RoleBadge v-if="extractActorRole(row.actorId)" :role="extractActorRole(row.actorId)!" />
+          </div>
         </template>
         <template #cell-resourceId="{ row }">
           <code>{{ row.resourceId }}</code>
@@ -106,5 +135,11 @@ const filteredLogs = computed<AuditRow[]>(() => {
 
 .audit-view__search {
   max-width: 300px;
+}
+
+.audit-view__actor {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
 }
 </style>

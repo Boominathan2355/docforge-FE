@@ -8,6 +8,7 @@ import ProductView from '@/views/ProductView.vue';
 import PageEditorView from '@/views/PageEditorView.vue';
 import AdminOverviewView from '@/views/AdminOverviewView.vue';
 import UsersView from '@/views/UsersView.vue';
+import PermissionsView from '@/views/PermissionsView.vue';
 import AuditLogView from '@/views/AuditLogView.vue';
 import NotFoundView from '@/views/NotFoundView.vue';
 
@@ -15,6 +16,7 @@ declare module 'vue-router' {
   interface RouteMeta {
     public?: boolean;
     role?: GlobalRole;
+    roles?: GlobalRole[];
   }
 }
 
@@ -59,6 +61,12 @@ const routes: RouteRecordRaw[] = [
     meta: { role: 'SUPER_ADMIN' },
   },
   {
+    path: '/admin/permissions',
+    name: 'admin-permissions',
+    component: PermissionsView,
+    meta: { roles: ['SUPER_ADMIN', 'ADMIN'] },
+  },
+  {
     path: '/admin/audit',
     name: 'admin-audit',
     component: AuditLogView,
@@ -89,6 +97,10 @@ router.beforeEach((to) => {
   }
 
   if (to.meta.role && auth.role !== to.meta.role) {
+    return { name: 'dashboard' };
+  }
+
+  if (to.meta.roles && !to.meta.roles.includes(auth.role)) {
     return { name: 'dashboard' };
   }
 

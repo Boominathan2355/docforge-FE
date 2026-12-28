@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, onMounted } from 'vue';
 import { useAuthStore } from '@/stores/auth.store';
 import { useWorkspaceStore } from '@/stores/workspace.store';
 
@@ -7,6 +7,15 @@ const auth = useAuthStore();
 const workspace = useWorkspaceStore();
 
 const isSuperAdmin = computed<boolean>(() => auth.role === 'SUPER_ADMIN');
+const isAdminOrAbove = computed<boolean>(
+  () => auth.role === 'SUPER_ADMIN' || auth.role === 'ADMIN',
+);
+
+onMounted(() => {
+  if (auth.isAuthenticated && workspace.projects.length === 0) {
+    void workspace.loadProjects();
+  }
+});
 </script>
 
 <template>
@@ -35,11 +44,12 @@ const isSuperAdmin = computed<boolean>(() => auth.role === 'SUPER_ADMIN');
       </RouterLink>
     </div>
 
-    <div v-if="isSuperAdmin" class="sidebar-nav__section">
+    <div v-if="isAdminOrAbove" class="sidebar-nav__section">
       <div class="sidebar-nav__heading">Administration</div>
-      <RouterLink to="/admin" class="sidebar-nav__link">Admin Overview</RouterLink>
-      <RouterLink to="/admin/users" class="sidebar-nav__link">Users &amp; Roles</RouterLink>
-      <RouterLink to="/admin/audit" class="sidebar-nav__link">Audit Log</RouterLink>
+      <RouterLink v-if="isSuperAdmin" to="/admin" class="sidebar-nav__link">Admin Overview</RouterLink>
+      <RouterLink v-if="isSuperAdmin" to="/admin/users" class="sidebar-nav__link">Users &amp; Roles</RouterLink>
+      <RouterLink to="/admin/permissions" class="sidebar-nav__link">Permissions</RouterLink>
+      <RouterLink v-if="isSuperAdmin" to="/admin/audit" class="sidebar-nav__link">Audit Log</RouterLink>
     </div>
   </nav>
 </template>
